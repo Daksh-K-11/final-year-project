@@ -1,0 +1,176 @@
+{
+  "stations": [
+    {
+      "id": "ACAD",
+      "name": "Academic Block",
+      "role": "Reference super-site",
+      "description": "Central academic quadrangle. Mixed pedestrian activity and light vehicle traffic.",
+      "x": 50,
+      "y": 46
+    },
+    {
+      "id": "GATE",
+      "name": "Main Gate & Bus Bay",
+      "role": "Traffic hotspot",
+      "description": "Entry gate where the college bus fleet arrives (07:30-08:45) and departs (16:15-17:30). Diesel exhaust and road dust.",
+      "x": 16,
+      "y": 84
+    },
+    {
+      "id": "HOSTEL",
+      "name": "Hostel & Mess Block",
+      "role": "Residential node",
+      "description": "Student residences and kitchens. Cooking emissions at meal times and a diesel generator during power cuts.",
+      "x": 82,
+      "y": 20
+    },
+    {
+      "id": "WORKSHOP",
+      "name": "Workshop & Construction Zone",
+      "role": "Coarse-dust node",
+      "description": "Mechanical workshops and an active construction site. Strong coarse-particle (PM10) emissions on working days.",
+      "x": 83,
+      "y": 74
+    },
+    {
+      "id": "SPORTS",
+      "name": "Sports Complex & Green Belt",
+      "role": "Urban-background node",
+      "description": "Playing fields and tree cover. Lowest local emissions; highest ozone (little NO titration).",
+      "x": 20,
+      "y": 22
+    }
+  ],
+  "sensor_kits": {
+    "ACAD": {
+      "pm_noise": 0.05,
+      "hum_coef": 0.035,
+      "gain_drift": 0.02,
+      "gas_noise": 0.8,
+      "spike_rate": 0.002,
+      "packet_loss": 0.01,
+      "outages": 4,
+      "stuck": 3,
+      "cal_days": 90
+    },
+    "GATE": {
+      "pm_noise": 0.08,
+      "hum_coef": 0.05,
+      "gain_drift": 0.035,
+      "gas_noise": 1.2,
+      "spike_rate": 0.005,
+      "packet_loss": 0.02,
+      "outages": 7,
+      "stuck": 4,
+      "cal_days": 100
+    },
+    "HOSTEL": {
+      "pm_noise": 0.07,
+      "hum_coef": 0.045,
+      "gain_drift": 0.03,
+      "gas_noise": 1.0,
+      "spike_rate": 0.004,
+      "packet_loss": 0.035,
+      "outages": 9,
+      "stuck": 4,
+      "cal_days": 110
+    },
+    "WORKSHOP": {
+      "pm_noise": 0.09,
+      "hum_coef": 0.06,
+      "gain_drift": 0.045,
+      "gas_noise": 1.1,
+      "spike_rate": 0.006,
+      "packet_loss": 0.025,
+      "outages": 8,
+      "stuck": 6,
+      "cal_days": 120
+    },
+    "SPORTS": {
+      "pm_noise": 0.06,
+      "hum_coef": 0.04,
+      "gain_drift": 0.025,
+      "gas_noise": 0.9,
+      "spike_rate": 0.003,
+      "packet_loss": 0.015,
+      "outages": 5,
+      "stuck": 3,
+      "cal_days": 95
+    }
+  },
+  "festivals": {
+    "2024-01-14": "Bhogi",
+    "2025-01-13": "Bhogi",
+    "2024-10-31": "Diwali",
+    "2025-10-20": "Diwali",
+    "2024-12-31": "New Year's Eve",
+    "2025-12-31": "New Year's Eve"
+  },
+  "holidays": [
+    [
+      "2024-01-01",
+      "2024-01-02"
+    ],
+    [
+      "2024-01-13",
+      "2024-01-17"
+    ],
+    [
+      "2024-05-11",
+      "2024-07-14"
+    ],
+    [
+      "2024-10-30",
+      "2024-11-01"
+    ],
+    [
+      "2024-12-16",
+      "2024-12-31"
+    ],
+    [
+      "2025-01-01",
+      "2025-01-02"
+    ],
+    [
+      "2025-01-12",
+      "2025-01-16"
+    ],
+    [
+      "2025-05-10",
+      "2025-07-13"
+    ],
+    [
+      "2025-10-19",
+      "2025-10-21"
+    ],
+    [
+      "2025-12-15",
+      "2025-12-31"
+    ]
+  ],
+  "cyclones": [
+    [
+      "2024-11-29 06:00",
+      "2024-12-01 18:00"
+    ],
+    [
+      "2025-11-26 12:00",
+      "2025-11-28 20:00"
+    ]
+  ],
+  "haze_episode": [
+    "2025-01-21 00:00",
+    "2025-01-28 23:00"
+  ],
+  "construction_periods": [
+    [
+      "2024-03-01",
+      "2024-09-30"
+    ],
+    [
+      "2025-06-01",
+      "2025-12-12"
+    ]
+  ],
+  "seed": 42
+}

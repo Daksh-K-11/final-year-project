@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AeroSense DL | Campus Air Quality AI & IoT Prediction Platform</title>
+    <meta name="description" content="Deep Learning Time-Series AQI Prediction, IoT Telemetry Monitoring, and Sensor Robustness Stress Testing for Educational Campuses.">
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- KaTeX for Beautiful Mathematical Formulations -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <!-- Mobile Navigation Backdrop Overlay -->
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <div class="app-container">
+        <!-- Sidebar Navigation Drawer -->
+        <aside class="sidebar" id="sidebar">
+            <div class="brand">
+                <div class="brand-icon">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <h2>AeroSense DL</h2>
+                    <span>Campus IoT & AI Platform</span>
+                </div>
+                <button class="mobile-close-btn" id="mobile-close-btn" aria-label="Close Navigation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Station Switcher inside Sidebar -->
+            <div class="station-switcher-box">
+                <label for="sidebar-station-select">Monitoring Node</label>
+                <div class="station-select-wrap">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                        <circle cx="12" cy="10" r="3"></circle>
+                    </svg>
+                    <select id="sidebar-station-select" class="form-control station-select">
+                        <option value="CAMPUS_MAIN_STATION" selected>Academic Quad (Super-Site)</option>
+                        <option value="CAMPUS_MAIN_GATE">Main Transit Gate & Bus Depot</option>
+                        <option value="CAMPUS_HOSTEL_BLOCK">Student Hostel Quadrangle</option>
+                        <option value="CAMPUS_TECH_PARK">Tech Innovation Labs</option>
+                        <option value="CAMPUS_SPORTS_GREENS">Sports Arena & Greens</option>
+                    </select>
+                </div>
+            </div>
+
+            <nav class="nav-menu" id="nav-menu">
+                <a href="#overview" class="nav-item active" data-tab="overview" id="nav-overview">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>
+                    </svg>
+                    <span>Live Monitoring</span>
+                </a>
+                <a href="#forecasting" class="nav-item" data-tab="forecasting" id="nav-forecasting">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                    </svg>
+                    <span>AI Forecast Lab</span>
+                </a>
+                <a href="#benchmarks" class="nav-item" data-tab="benchmarks" id="nav-benchmarks">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 20V10"/><path d="M18 20V4"/><path d="M6 20v-4"/>
+                    </svg>
+                    <span>Model Benchmarks</span>
+                </a>
+                <a href="#stress-test" class="nav-item" data-tab="stress-test" id="nav-stress-test">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                    </svg>
+                    <span>Failure Mode Lab</span>
+                </a>
+                <a href="#architecture" class="nav-item" data-tab="architecture" id="nav-architecture">
+                    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>
+                    </svg>
+                    <span>Deep Architecture</span>
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <div class="station-badge">
+                    <div class="pulse-dot"></div>
+                    <div class="station-info">
+                        <small>Connected Sensor Node</small>
+                        <strong id="active-station-display-name">Academic Quad</strong>
+                    </div>
+                </div>
+                <div class="tech-tag">PyTorch 2.13 • Stacking Ensemble</div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content">
+            <!-- Top App Header -->
+            <header class="top-header">
+                <div class="header-left-group">
+                    <button class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Open Navigation">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <line x1="3" y1="12" x2="21" y2="12"></line>
+                            <line x1="3" y1="6" x2="21" y2="6"></line>
+                            <line x1="3" y1="18" x2="21" y2="18"></line>
+                        </svg>
+                    </button>
+                    <div class="header-title">
+                        <h1>Air Quality Prediction & IoT Monitoring Platform</h1>
+                        <p class="subtitle">Deep Learning Multi-Horizon Forecast • Sensor Resilience • CPCB AQI Standards</p>
+                    </div>
+                </div>
+
+                <div class="header-actions">
+                    <!-- Status Chip -->
+                    <div class="system-status-chip" id="system-status-chip">
+                        <span class="status-indicator"></span>
+                        <span id="system-status-text">Backend Connecting...</span>
+                    </div>
+
+                    <!-- Light / Dark Theme Switcher Button -->
+                    <button class="theme-toggle-btn" id="theme-toggle-btn" title="Switch Theme (Light / Dark Mode)" aria-label="Toggle Theme">
+                        <span class="theme-icon-light" id="theme-icon-sun">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="5"></circle>
+                                <line x1="12" y1="1" x2="12" y2="3"></line>
+                                <line x1="12" y1="21" x2="12" y2="23"></line>
+                                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+                                <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+                                <line x1="1" y1="12" x2="3" y2="12"></line>
+                                <line x1="21" y1="12" x2="23" y2="12"></line>
+                                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+                                <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+                            </svg>
+                        </span>
+                        <span class="theme-icon-dark" id="theme-icon-moon" style="display:none;">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                            </svg>
+                        </span>
+                        <span class="theme-toggle-label" id="theme-toggle-text">Light Mode</span>
+                    </button>
+
+                    <!-- Export Summary Button -->
+                    <!-- <button class="btn btn-secondary btn-icon-only-mobile" id="export-summary-btn" title="Export Station Telemetry & Forecast Snapshot">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span class="btn-text">Export Snapshot</span>
+                    </button> -->
+
+                    <!-- Refresh Button -->
+                    <button class="btn btn-primary btn-icon-only-mobile" id="refresh-telemetry-btn" title="Refresh Live Readings">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/>
+                        </svg>
+                        <span class="btn-text">Refresh</span>
+                    </button>
+                </div>
+            </header>
+
+            <!-- TAB 1: Live Monitoring & AQI Hero -->
+            <section id="overview-section" class="tab-pane active">
+                <div class="dashboard-grid">
+                    <!-- AQI Primary Status Card -->
+                    <div class="card aqi-hero-card" id="aqi-hero-card">
+                        <div class="card-header">
+                            <div class="header-left">
+                                <span class="badge badge-cpcb" id="aqi-badge">CPCB Standard (India)</span>
+                                <h3>Instantaneous Campus AQI</h3>
+                            </div>
+                            <span class="timestamp-display" id="latest-timestamp">Updating telemetry...</span>
+                        </div>
+                        <div class="aqi-hero-body">
+                            <div class="aqi-metric-group">
+                                <div class="aqi-score" id="current-aqi-val">--</div>
+                                <div class="aqi-meta">
+                                    <div class="aqi-category-title" id="current-aqi-cat">Calculating...</div>
+                                    <div class="dominant-pollutant-tag">Primary Pollutant: <strong id="dom-pollutant">PM2.5</strong></div>
+                                    <div class="station-meta-tag"><span id="hero-station-type">Continuous CAAQMS</span></div>
+                                </div>
+                            </div>
+                            <div class="aqi-advisory-box" id="aqi-advisory">
+                                Loading official health guidance...
+                            </div>
+                        </div>
+                        <div class="aqi-scale-bar-wrapper">
+                            <div class="scale-labels">
+                                <span>0</span>
+                                <span>Good (50)</span>
+                                <span>Satisfactory (100)</span>
+                                <span>Moderate (200)</span>
+                                <span>Poor (300)</span>
+                                <span>Very Poor (400)</span>
+                                <span>500+</span>
+                            </div>
+                            <div class="aqi-scale-bar">
+                                <div class="scale-step step-good" title="Good: 0-50"></div>
+                                <div class="scale-step step-satisfactory" title="Satisfactory: 51-100"></div>
+                                <div class="scale-step step-moderate" title="Moderate: 101-200"></div>
+                                <div class="scale-step step-poor" title="Poor: 201-300"></div>
+                                <div class="scale-step step-very-poor" title="Very Poor: 301-400"></div>
+                                <div class="scale-step step-severe" title="Severe: 401-500"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- AI 24-Hour Forecast Summary Card -->
+                    <div class="card aqi-forecast-preview-card">
+                        <div class="card-header">
+                            <div class="header-left">
+                                <span class="badge badge-ai">Deep Learning Ensemble</span>
+                                <h3>24-Hour Ahead AI Forecast</h3>
+                            </div>
+                            <span class="badge badge-model" id="active-model-name">Super Hybrid Ensemble</span>
+                        </div>
+                        <div class="forecast-preview-body">
+                            <div class="forecast-metric-display">
+                                <div class="forecast-val" id="predicted-aqi-val">--</div>
+                                <div class="forecast-trend">
+                                    <span id="forecast-delta-indicator" class="trend-chip">--</span>
+                                    <small>vs Current AQI</small>
+                                </div>
+                            </div>
+                            <div class="forecast-stats-row">
+                                <div class="stat-item">
+                                    <span class="stat-label">Model Confidence</span>
+                                    <strong class="stat-value" id="top-confidence-score">97.7%</strong>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-label">R² Goodness of Fit</span>
+                                    <strong class="stat-value" id="top-r2-score">0.950</strong>
+                                </div>
+                                <div class="stat-item">
+                                    <span class="stat-label">Expected MAE</span>
+                                    <strong class="stat-value" id="top-mae-score">±3.61 pts</strong>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ai-forecast-bar">
+                            <div class="ai-pulse"></div>
+                            <span>Bidirectional temporal attention + Stacking meta-regressor inferring atmospheric lag</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Environmental Sensor Telemetry Grid -->
+                <div class="section-title-bar">
+                    <div class="title-with-pill">
+                        <h3>Multi-Sensor IoT Telemetry Stream</h3>
+                        <span class="pill-count">9 Calibrated Sensors</span>
+                    </div>
+                    <span>Active node: <strong id="telemetry-node-label">Academic Quad</strong></span>
+                </div>
+
+                <div class="sensor-grid">
+                    <div class="sensor-card" data-sensor="pm25">
+                        <div class="sensor-top">
+                            <span class="sensor-name">PM2.5 (Fine Dust)</span>
+                            <span class="sensor-unit">µg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-pm25">--</div>
+                        <div class="sensor-subindex" id="sub-pm25">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="pm10">
+                        <div class="sensor-top">
+                            <span class="sensor-name">PM10 (Coarse Dust)</span>
+                            <span class="sensor-unit">µg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-pm10">--</div>
+                        <div class="sensor-subindex" id="sub-pm10">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="no2">
+                        <div class="sensor-top">
+                            <span class="sensor-name">NO₂ (Nitrogen Dioxide)</span>
+                            <span class="sensor-unit">µg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-no2">--</div>
+                        <div class="sensor-subindex" id="sub-no2">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="co">
+                        <div class="sensor-top">
+                            <span class="sensor-name">CO (Carbon Monoxide)</span>
+                            <span class="sensor-unit">mg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-co">--</div>
+                        <div class="sensor-subindex" id="sub-co">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="so2">
+                        <div class="sensor-top">
+                            <span class="sensor-name">SO₂ (Sulfur Dioxide)</span>
+                            <span class="sensor-unit">µg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-so2">--</div>
+                        <div class="sensor-subindex" id="sub-so2">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="o3">
+                        <div class="sensor-top">
+                            <span class="sensor-name">O₃ (Ground Ozone)</span>
+                            <span class="sensor-unit">µg/m³</span>
+                        </div>
+                        <div class="sensor-val" id="val-o3">--</div>
+                        <div class="sensor-subindex" id="sub-o3">Sub-Index: --</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="temp">
+                        <div class="sensor-top">
+                            <span class="sensor-name">Ambient Temperature</span>
+                            <span class="sensor-unit">°C</span>
+                        </div>
+                        <div class="sensor-val" id="val-temp">--</div>
+                        <div class="sensor-subindex badge-ok">Thermistor Nominal</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="humidity">
+                        <div class="sensor-top">
+                            <span class="sensor-name">Relative Humidity</span>
+                            <span class="sensor-unit">%</span>
+                        </div>
+                        <div class="sensor-val" id="val-humidity">--</div>
+                        <div class="sensor-subindex badge-ok">Hygrometer Nominal</div>
+                    </div>
+                    <div class="sensor-card" data-sensor="wind">
+                        <div class="sensor-top">
+                            <span class="sensor-name">Wind Speed</span>
+                            <span class="sensor-unit">m/s</span>
+                        </div>
+                        <div class="sensor-val" id="val-wind">--</div>
+                        <div class="sensor-subindex badge-ok">Anemometer Nominal</div>
+                    </div>
+                </div>
+
+                <!-- Main Chart -->
+                <div class="card chart-card">
+                    <div class="card-header chart-header-row">
+                        <div class="header-left">
+                            <span class="badge">Continuous Historical Stream</span>
+                            <h3 id="chart-main-title">Campus AQI & Pollutant Dynamics (72 Hours)</h3>
+                        </div>
+                        <div class="chart-controls-group">
+                            <div class="chart-controls" id="chart-metric-controls">
+                                <button class="btn btn-sm btn-outline active" data-chart-metric="aqi">AQI Index</button>
+                                <button class="btn btn-sm btn-outline" data-chart-metric="pm">Particulates (PM)</button>
+                                <button class="btn btn-sm btn-outline" data-chart-metric="gases">Gases (NO₂ / SO₂ / CO)</button>
+                                <button class="btn btn-sm btn-outline" data-chart-metric="weather">Temp & Humidity</button>
+                            </div>
+                            <div class="chart-time-range-controls" id="chart-range-controls">
+                                <button class="btn btn-sm btn-subtle" data-chart-hours="24">24h</button>
+                                <button class="btn btn-sm btn-subtle" data-chart-hours="48">48h</button>
+                                <button class="btn btn-sm btn-subtle active" data-chart-hours="72">72h</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chart-container" style="position: relative; height: 350px;">
+                        <canvas id="telemetryChart"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: AI Forecast Simulation Lab -->
+            <section id="forecasting-section" class="tab-pane">
+                <div class="section-title-bar">
+                    <div class="title-with-pill">
+                        <h3>Interactive AI Forecasting & Scenario Simulator</h3>
+                        <span class="pill-count">Multi-Model Neural Inference</span>
+                    </div>
+                    <span>Adjust atmospheric and pollutant parameters to simulate campus environmental scenarios and evaluate forward predictions.</span>
+                </div>
+
+                <div class="forecast-lab-grid">
+                    <!-- Controls Form -->
+                    <div class="card form-card">
+                        <div class="card-header flex-between">
+                            <h3>Environmental Input Telemetry</h3>
+                            <div class="preset-buttons-group">
+                                <button class="btn btn-sm btn-preset" id="preset-winter-smog">Winter Inversion</button>
+                                <button class="btn btn-sm btn-preset" id="preset-summer-clear">Summer Clear</button>
+                                <button class="btn btn-sm btn-preset" id="preset-traffic-rush">Traffic Rush</button>
+                                <button class="btn btn-sm btn-preset" id="preset-monsoon">Monsoon Rain</button>
+                            </div>
+                        </div>
+                        <form id="prediction-form" class="sim-form">
+                            <div class="form-group">
+                                <label for="model-select">Target Deep Learning Architecture</label>
+                                <select id="model-select" class="form-control">
+                                    <option value="Hybrid Ensemble" selected>★ Super Hybrid Stacking Ensemble (DL + Boosting + Bagging) — [Top Accuracy: 97.7% / MAE 3.61]</option>
+                                    <option value="LSTM">Deep Multi-Layer LSTM [MAE 3.62 / R² 0.950]</option>
+                                    <option value="BiLSTM-Attention">Bidirectional LSTM + Temporal Attention [MAE 4.08 / R² 0.938]</option>
+                                    <option value="Transformer">Time-Series Multi-Head Transformer [MAE 4.64 / R² 0.919]</option>
+                                </select>
+                            </div>
+
+                            <div class="form-grid-inputs">
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-pm25">PM2.5 (µg/m³)</label>
+                                        <input type="number" id="num-pm25" min="5" max="350" step="1" value="45" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-pm25" min="5" max="350" step="1" value="45" class="slider">
+                                    <div class="slider-ticks"><span>5 (Clean)</span><span>60 (CPCB Std)</span><span>350 (Severe)</span></div>
+                                </div>
+
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-pm10">PM10 (µg/m³)</label>
+                                        <input type="number" id="num-pm10" min="10" max="450" step="1" value="85" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-pm10" min="10" max="450" step="1" value="85" class="slider">
+                                    <div class="slider-ticks"><span>10 (Clean)</span><span>100 (CPCB Std)</span><span>450 (Severe)</span></div>
+                                </div>
+
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-no2">NO₂ (µg/m³)</label>
+                                        <input type="number" id="num-no2" min="5" max="250" step="1" value="32" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-no2" min="5" max="250" step="1" value="32" class="slider">
+                                    <div class="slider-ticks"><span>5 (Clean)</span><span>80 (CPCB Std)</span><span>250 (Severe)</span></div>
+                                </div>
+
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-co">CO (mg/m³)</label>
+                                        <input type="number" id="num-co" min="0.1" max="15.0" step="0.1" value="1.2" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-co" min="0.1" max="15.0" step="0.1" value="1.2" class="slider">
+                                    <div class="slider-ticks"><span>0.1 (Clean)</span><span>2.0 (CPCB Std)</span><span>15.0 (Severe)</span></div>
+                                </div>
+
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-temp">Temperature (°C)</label>
+                                        <input type="number" id="num-temp" min="5" max="48" step="0.5" value="28" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-temp" min="5" max="48" step="0.5" value="28" class="slider">
+                                    <div class="slider-ticks"><span>5°C</span><span>28°C</span><span>48°C</span></div>
+                                </div>
+
+                                <div class="form-group input-card">
+                                    <div class="input-header">
+                                        <label for="input-hum">Humidity (%)</label>
+                                        <input type="number" id="num-hum" min="10" max="98" step="1" value="60" class="num-box">
+                                    </div>
+                                    <input type="range" id="input-hum" min="10" max="98" step="1" value="60" class="slider">
+                                    <div class="slider-ticks"><span>10% (Dry)</span><span>60% (Moderate)</span><span>98% (High)</span></div>
+                                </div>
+                            </div>
+
+                            <button type="button" id="run-inference-btn" class="btn btn-primary btn-block btn-lg">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <polygon points="5 3 19 12 5 21 5 3"/>
+                                </svg>
+                                <span>Run Deep Learning Inference (24h Forward Pass)</span>
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Inference Results Display -->
+                    <div class="card result-card">
+                        <div class="card-header">
+                            <h3>Inference Output & Attention Attribution</h3>
+                            <span class="badge badge-success" id="infer-status">Ready</span>
+                        </div>
+                        <div class="inference-output-body">
+                            <div class="res-highlight-box">
+                                <div class="res-col">
+                                    <small>Instantaneous CPCB AQI</small>
+                                    <h2 id="res-instant-aqi">--</h2>
+                                    <span class="res-subtext">Ground Observation</span>
+                                </div>
+                                <div class="res-divider">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polyline points="9 18 15 12 9 6"></polyline>
+                                    </svg>
+                                </div>
+                                <div class="res-col">
+                                    <small>Deep Learning Forecast (t+24h)</small>
+                                    <h2 id="res-pred-aqi" class="text-accent">--</h2>
+                                    <span class="res-subtext" id="res-model-label">Hybrid Stacking Model</span>
+                                </div>
+                            </div>
+
+                            <div class="res-meta-panel">
+                                <div class="meta-row">
+                                    <span>Predicted Category:</span>
+                                    <strong id="res-cat" class="cat-pill">--</strong>
+                                </div>
+                                <div class="meta-row">
+                                    <span>Primary Driver:</span>
+                                    <strong id="res-dominant">--</strong>
+                                </div>
+                                <div class="meta-row">
+                                    <span>Health Advisory:</span>
+                                    <p id="res-advisory">Execute neural inference to generate clinical advisory</p>
+                                </div>
+                            </div>
+
+                            <!-- Consensus Panel -->
+                            <div class="ensemble-consensus-box" id="ensemble-consensus-box">
+                                <div class="consensus-header">
+                                    <span class="consensus-title">Multi-Model Consensus & Confidence</span>
+                                    <span id="res-confidence-badge" class="badge badge-consensus">97.8% Consensus</span>
+                                </div>
+                                <div id="res-component-chips" class="consensus-chips-grid">
+                                    <div class="chip-item">BiLSTM: <strong>--</strong></div>
+                                    <div class="chip-item">Transformer: <strong>--</strong></div>
+                                    <div class="chip-item">LSTM: <strong>--</strong></div>
+                                    <div class="chip-item">Boosting: <strong>--</strong></div>
+                                </div>
+                            </div>
+
+                            <!-- Attention Lag Visualizer -->
+                            <div class="attention-attribution-block">
+                                <div class="attn-title-row">
+                                    <h4>Temporal Lag Attention Distribution (t-24h to t-1h)</h4>
+                                    <span class="text-muted" style="font-size: 0.78rem;">Higher bar = stronger temporal weight</span>
+                                </div>
+                                <div class="attention-bars" id="attention-bars-container">
+                                    <!-- Populated dynamically by app.js -->
+                                </div>
+                                <div class="attention-axis-labels">
+                                    <span>t - 24h</span>
+                                    <span>t - 16h</span>
+                                    <span>t - 8h</span>
+                                    <span>t - 1h (Current)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: Model Benchmarks & Comparison -->
+            <section id="benchmarks-section" class="tab-pane">
+                <div class="section-title-bar">
+                    <div class="title-with-pill">
+                        <h3>Model Performance Benchmarks & Empirical Evaluation</h3>
+                        <span class="pill-count">7 Architectures Evaluated</span>
+                    </div>
+                    <span>Quantitative evaluation across Mean Absolute Error (MAE), Root Mean Squared Error (RMSE), R² Score, and CPCB AQI Category Classification Accuracy.</span>
+                </div>
+
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="benchmark-table">
+                            <thead>
+                                <tr>
+                                    <th>Model Architecture</th>
+                                    <th>Type</th>
+                                    <th>MAE (pts) ↓</th>
+                                    <th>RMSE (pts) ↓</th>
+                                    <th>R² Score ↑</th>
+                                    <th>MAPE (%) ↓</th>
+                                    <th>Category Accuracy ↑</th>
+                                    <th>Latency</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="benchmark-table-body">
+                                <tr class="highlight-row-top">
+                                    <td><strong>Super Hybrid Stacking Ensemble</strong></td>
+                                    <td><span class="table-tag tag-ensemble">Ensemble Stacking</span></td>
+                                    <td><strong>3.61</strong></td>
+                                    <td><strong>4.71</strong></td>
+                                    <td><strong>0.950</strong></td>
+                                    <td><strong>2.77%</strong></td>
+                                    <td><strong>97.67%</strong></td>
+                                    <td>~7.4 ms</td>
+                                    <td><span class="badge badge-top">Top Performer ★</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>XGBoost (Histogram Boosting)</strong></td>
+                                    <td><span class="table-tag tag-tree">Gradient Boosting</span></td>
+                                    <td>3.59</td>
+                                    <td>4.84</td>
+                                    <td>0.947</td>
+                                    <td>2.72%</td>
+                                    <td>97.75%</td>
+                                    <td>~1.8 ms</td>
+                                    <td><span class="badge badge-sub">Fastest Boosting</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Deep Multi-Layer LSTM</strong></td>
+                                    <td><span class="table-tag tag-dl">Recurrent Neural Net</span></td>
+                                    <td><strong>3.62</strong></td>
+                                    <td><strong>4.69</strong></td>
+                                    <td><strong>0.950</strong></td>
+                                    <td>2.79%</td>
+                                    <td><strong>97.21%</strong></td>
+                                    <td>~2.9 ms</td>
+                                    <td><span class="badge badge-sub">Best Single DL</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>HistGBDT (Histogram Gradient Tree)</strong></td>
+                                    <td><span class="table-tag tag-tree">Tree Ensemble</span></td>
+                                    <td>3.61</td>
+                                    <td>4.84</td>
+                                    <td>0.947</td>
+                                    <td>2.73%</td>
+                                    <td>97.67%</td>
+                                    <td>~1.9 ms</td>
+                                    <td><span class="badge badge-sub">Robust Tree</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>BiLSTM with Temporal Attention</strong></td>
+                                    <td><span class="table-tag tag-dl">Attention + BiRNN</span></td>
+                                    <td>4.08</td>
+                                    <td>5.24</td>
+                                    <td>0.938</td>
+                                    <td>3.15%</td>
+                                    <td>96.90%</td>
+                                    <td>~3.8 ms</td>
+                                    <td><span class="badge badge-sub">High Explainability</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Time-Series Multi-Head Transformer</strong></td>
+                                    <td><span class="table-tag tag-dl">Self-Attention</span></td>
+                                    <td>4.64</td>
+                                    <td>5.98</td>
+                                    <td>0.919</td>
+                                    <td>3.65%</td>
+                                    <td>97.05%</td>
+                                    <td>~5.1 ms</td>
+                                    <td><span class="badge badge-sub">Global Attention</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Random Forest Regressor</strong></td>
+                                    <td><span class="table-tag tag-tree">Bagging Trees</span></td>
+                                    <td>4.32</td>
+                                    <td>5.77</td>
+                                    <td>0.925</td>
+                                    <td>3.27%</td>
+                                    <td>96.59%</td>
+                                    <td>~1.4 ms</td>
+                                    <td><span class="badge badge-sub">Baseline Bagging</span></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="charts-comparison-grid">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Error Metric Comparison (MAE vs RMSE)</h3>
+                        </div>
+                        <div class="chart-container" style="position: relative; height: 320px;">
+                            <canvas id="errorComparisonChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>R² Goodness of Fit & Classification Accuracy</h3>
+                        </div>
+                        <div class="chart-container" style="position: relative; height: 320px;">
+                            <canvas id="accuracyComparisonChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Ensemble Stacking Weight Attribution -->
+                <div class="card" style="margin-top: 24px;">
+                    <div class="card-header">
+                        <div class="header-left">
+                            <span class="badge badge-ai">Meta-Learner Architecture</span>
+                            <h3>Stacking Meta-Regressor Learned Blending Weights</h3>
+                        </div>
+                        <span class="text-muted" style="font-size: 0.85rem;">RidgeCV Meta-Learner (Non-Negative Convex Constraint)</span>
+                    </div>
+                    <div class="ensemble-weights-grid">
+                        <div class="weight-bar-card">
+                            <div class="weight-title-row">
+                                <span>Deep Multi-Layer LSTM</span>
+                                <strong>67.9%</strong>
+                            </div>
+                            <div class="weight-progress-track">
+                                <div class="weight-progress-fill" style="width: 67.9%; background: #3b82f6;"></div>
+                            </div>
+                            <small class="text-muted">Primary backbone for continuous temporal smooth trends</small>
+                        </div>
+                        <div class="weight-bar-card">
+                            <div class="weight-title-row">
+                                <span>BiLSTM + Temporal Attention</span>
+                                <strong>29.8%</strong>
+                            </div>
+                            <div class="weight-progress-track">
+                                <div class="weight-progress-fill" style="width: 29.8%; background: #6366f1;"></div>
+                            </div>
+                            <small class="text-muted">Captures rush hour atmospheric spikes and cyclical shifts</small>
+                        </div>
+                        <div class="weight-bar-card">
+                            <div class="weight-title-row">
+                                <span>Gradient Boosted Trees (HistGBDT / XGB)</span>
+                                <strong>1.4%</strong>
+                            </div>
+                            <div class="weight-progress-track">
+                                <div class="weight-progress-fill" style="width: 1.4%; background: #10b981;"></div>
+                            </div>
+                            <small class="text-muted">Non-linear threshold boundary correction</small>
+                        </div>
+                        <div class="weight-bar-card">
+                            <div class="weight-title-row">
+                                <span>Time-Series Transformer</span>
+                                <strong>0.9%</strong>
+                            </div>
+                            <div class="weight-progress-track">
+                                <div class="weight-progress-fill" style="width: 0.9%; background: #a855f7;"></div>
+                            </div>
+                            <small class="text-muted">Multi-scale self-attention long-range context</small>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: Failure Mode Analysis Lab -->
+            <section id="stress-test-section" class="tab-pane">
+                <div class="section-title-bar">
+                    <div class="title-with-pill">
+                        <h3>Failure Mode & Robustness Stress-Testing Lab</h3>
+                        <span class="pill-count">Empirical Resilience Analysis</span>
+                    </div>
+                    <span>Evaluate deep learning degradation under real-world sensor noise, IoT telemetry packet loss, and seasonal climate extremes.</span>
+                </div>
+
+                <div class="stress-grid">
+                    <!-- Stress Simulator Form -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Interactive Perturbation Generator</h3>
+                        </div>
+                        <div class="stress-form">
+                            <div class="form-group">
+                                <label for="stress-model-select">Model Under Stress Test</label>
+                                <select id="stress-model-select" class="form-control">
+                                    <option value="Hybrid Ensemble">Super Hybrid Ensemble (Most Resilient)</option>
+                                    <option value="BiLSTM-Attention">BiLSTM + Temporal Attention</option>
+                                    <option value="LSTM">Deep Multi-Layer LSTM</option>
+                                    <option value="Transformer">Time-Series Transformer</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <div class="input-header">
+                                    <label for="input-noise-sigma">Sensor Gaussian Noise (σ): <span id="noise-sigma-display" class="slider-val">0.15</span></label>
+                                </div>
+                                <input type="range" id="input-noise-sigma" min="0.0" max="0.6" step="0.05" value="0.15" class="slider">
+                                <small class="text-muted">Simulates electro-chemical sensor degradation, calibration drift, and electrical hum.</small>
+                            </div>
+
+                            <div class="form-group">
+                                <div class="input-header">
+                                    <label for="input-packet-loss">IoT Telemetry Packet Loss (%): <span id="packet-loss-display" class="slider-val">10%</span></label>
+                                </div>
+                                <input type="range" id="input-packet-loss" min="0" max="50" step="5" value="10" class="slider">
+                                <small class="text-muted">Simulates campus Wi-Fi dropouts, power outages, and microcontroller packet collisions.</small>
+                            </div>
+
+                            <button id="run-stress-test-btn" class="btn btn-warning btn-block btn-lg">
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                                </svg>
+                                <span>Execute Perturbation Stress Test</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Resilience Output Card -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Robustness & Resilience Evaluation</h3>
+                            <span class="badge badge-success" id="stress-status-chip">Resilient</span>
+                        </div>
+                        <div class="stress-results-body">
+                            <div class="resilience-meter">
+                                <div class="resilience-score-text">
+                                    <h2 id="resilience-score-val">95.2%</h2>
+                                    <span>Signal Resilience Index</span>
+                                </div>
+                            </div>
+
+                            <div class="stress-metric-row">
+                                <div class="stress-m-item">
+                                    <span>Clean Signal AQI</span>
+                                    <strong id="clean-aqi-disp">74.2</strong>
+                                </div>
+                                <div class="stress-m-item">
+                                    <span>Perturbed Signal AQI</span>
+                                    <strong id="stressed-aqi-disp">76.8</strong>
+                                </div>
+                                <div class="stress-m-item">
+                                    <span>Absolute Deviation</span>
+                                    <strong id="dev-aqi-disp" class="text-highlight">±2.6 pts</strong>
+                                </div>
+                            </div>
+
+                            <div class="failure-mode-insights">
+                                <h4>Engineering Robustness Insights:</h4>
+                                <ul>
+                                    <li><strong>Temporal Attention Dampening:</strong> Softmax attention weights redistribute automatically away from noisy outlier hours toward adjacent coherent steps.</li>
+                                    <li><strong>Imputation Resilience:</strong> Linear + Forward fill interpolation maintains &lt;5% deviation under up to 20% random packet drops.</li>
+                                    <li><strong>Ensemble Averaging:</strong> Hybrid blending suppresses individual tree or recurrent variance spikes.</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Degradation Curves -->
+                <div class="charts-comparison-grid" style="margin-top: 24px;">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Empirical Robustness: Noise vs RMSE Degradation</h3>
+                        </div>
+                        <div class="chart-container" style="position: relative; height: 300px;">
+                            <canvas id="noiseStressChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Empirical Robustness: Missing Packets vs RMSE</h3>
+                        </div>
+                        <div class="chart-container" style="position: relative; height: 300px;">
+                            <canvas id="packetLossChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: Deep Architecture & Mathematical Formulation -->
+            <section id="architecture-section" class="tab-pane">
+                <div class="section-title-bar">
+                    <div class="title-with-pill">
+                        <h3>Deep Learning Architecture & Theoretical Formulations</h3>
+                        <span class="pill-count">7 Formulations & Models</span>
+                    </div>
+                    <span>Formal theoretical mathematical specifications paired with human-readable intuitive translations, variable breakdowns, and interactive calculators.</span>
+                </div>
+
+                <!-- Mode Switcher & Category Filter Bar -->
+                <div class="arch-controls-bar">
+                    <div class="arch-mode-switcher">
+                        <span class="control-label">Reading Mode:</span>
+                        <div class="mode-btn-group">
+                            <button type="button" class="mode-toggle-btn active" data-mode="all">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+                                <span>Comprehensive (Both)</span>
+                            </button>
+                            <button type="button" class="mode-toggle-btn" data-mode="plain">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                <span>💡 Plain English First</span>
+                            </button>
+                            <button type="button" class="mode-toggle-btn" data-mode="math">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                <span>📐 Formal Mathematics</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="arch-filter-pills">
+                        <span class="control-label">Filter:</span>
+                        <button type="button" class="filter-pill active" data-filter="all">All (7)</button>
+                        <button type="button" class="filter-pill" data-filter="recurrent">BiLSTM Attention</button>
+                        <button type="button" class="filter-pill" data-filter="transformer">Transformer</button>
+                        <button type="button" class="filter-pill" data-filter="lstm">Deep LSTM</button>
+                        <button type="button" class="filter-pill" data-filter="ensemble">Hybrid Ensemble</button>
+                        <button type="button" class="filter-pill" data-filter="cpcb">CPCB Engine</button>
+                        <button type="button" class="filter-pill" data-filter="uncertainty">Uncertainty</button>
+                        <button type="button" class="filter-pill" data-filter="physics">Physics & Loss</button>
+                    </div>
+                </div>
+
+                <!-- Interactive Live Walkthrough: Official CPCB Sub-Index Engine -->
+                <div class="card arch-interactive-widget" id="cpcb-interactive-card" data-category="cpcb">
+                    <div class="card-header">
+                        <div class="header-tag-group">
+                            <span class="badge badge-cpcb">Interactive Mathematical Walkthrough</span>
+                            <span class="badge badge-ai">Live Calculation Engine</span>
+                        </div>
+                        <h3>Official CPCB Breakpoint Interpolation: Live Step-by-Step Calculator</h3>
+                        <p class="widget-desc">Test how India's Central Pollution Control Board (CPCB) formula converts raw continuous micrograms per cubic meter (&mu;g/m&sup3;) into standardized discrete health index tiers without fractional gaps.</p>
+                    </div>
+
+                    <div class="calc-grid-layout">
+                        <div class="calc-inputs-col">
+                            <div class="form-group">
+                                <label for="cpcb-calc-pollutant">Select Criteria Pollutant:</label>
+                                <select id="cpcb-calc-pollutant" class="form-control">
+                                    <option value="pm25" selected>PM2.5 (Fine Particulate Matter &mu;g/m&sup3;)</option>
+                                    <option value="pm10">PM10 (Coarse Particulate Matter &mu;g/m&sup3;)</option>
+                                    <option value="no2">NO2 (Nitrogen Dioxide &mu;g/m&sup3;)</option>
+                                    <option value="so2">SO2 (Sulfur Dioxide &mu;g/m&sup3;)</option>
+                                    <option value="co">CO (Carbon Monoxide mg/m&sup3;)</option>
+                                    <option value="o3">O3 (Ozone &mu;g/m&sup3;)</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <div class="slider-header">
+                                    <label for="cpcb-calc-conc">Ambient Concentration (C<sub>p</sub>):</label>
+                                    <span class="val-badge" id="cpcb-calc-conc-val">75.0 &mu;g/m&sup3;</span>
+                                </div>
+                                <input type="range" id="cpcb-calc-conc" min="0" max="300" step="1" value="75" class="slider-input">
+                            </div>
+                            <div class="quick-presets-row">
+                                <span class="preset-label">Quick Scenarios:</span>
+                                <button type="button" class="btn-preset-sm" data-pollutant="pm25" data-val="25">Clean Air (25)</button>
+                                <button type="button" class="btn-preset-sm" data-pollutant="pm25" data-val="75">Moderate (75)</button>
+                                <button type="button" class="btn-preset-sm" data-pollutant="pm25" data-val="145">High Smog (145)</button>
+                                <button type="button" class="btn-preset-sm" data-pollutant="pm25" data-val="260">Severe (260)</button>
+                            </div>
+                        </div>
+
+                        <div class="calc-steps-col">
+                            <div class="calc-step-card">
+                                <div class="step-badge">Step 1: Bracket Identification</div>
+                                <div class="step-content">
+                                    <span>Identified Concentration Interval [B<sub>low</sub>, B<sub>high</sub>]:</span>
+                                    <strong id="cpcb-bracket-conc" class="text-cyan">61 - 90 &mu;g/m&sup3;</strong>
+                                    <span>Mapped AQI Index Class Range [I<sub>low</sub>, I<sub>high</sub>]:</span>
+                                    <strong id="cpcb-bracket-index" class="text-purple">101 - 200 (Moderate)</strong>
+                                </div>
+                            </div>
+
+                            <div class="calc-step-card">
+                                <div class="step-badge">Step 2: Arithmetic Substitution</div>
+                                <div class="step-math-box" id="cpcb-live-substitution">
+                                    <!-- Rendered dynamically -->
+                                    <span class="katex-render">I_p = \frac{200 - 101}{90 - 61} \cdot (75 - 61) + 101</span>
+                                </div>
+                                <div class="step-desc-note" id="cpcb-step-desc">
+                                    Scaled slope factor: 3.414 AQI units per &mu;g/m&sup3; across the active tier.
+                                </div>
+                            </div>
+
+                            <div class="calc-result-badge-card">
+                                <div class="result-label">Calculated CPCB Sub-Index (I<sub>p</sub>):</div>
+                                <div class="result-number-group">
+                                    <span class="result-big-num" id="cpcb-live-subindex">148.8</span>
+                                    <span class="category-pill pill-moderate" id="cpcb-live-cat-pill">Moderate (101-200)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 7 Comprehensive Human-Readable Architecture Cards -->
+                <div class="arch-cards-grid">
+
+                    <!-- CARD 1: BiLSTM with Temporal Attention & Recency Skip -->
+                    <div class="card arch-card" data-category="recurrent">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-dl">Recurrent + Attention</span>
+                                <span class="badge badge-top">Top Attentive Model</span>
+                            </div>
+                            <h3>1. Bi-directional LSTM with Temporal Attention & Recency Skip Highway</h3>
+                            <div class="arch-key-stat">
+                                <span>Test MAE: <strong>4.08 AQI</strong></span>
+                                <span>Accuracy: <strong>96.90%</strong></span>
+                                <span>Parameters: <strong>142,500</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    Standard forecasting models only look backward. <strong>Bi-directional LSTM reads the 24-hour sequence in both directions</strong> (morning to night, and night to morning) so the model understands both what led up to a pollution spike and how quickly it settled down afterwards.
+                                </p>
+                                <p>
+                                    Instead of treating all 24 hours equally, the <strong>Temporal Attention mechanism calculates an "importance percentage" (&alpha;<sub>t</sub>) for every hour</strong>. It automatically focuses 3&times; to 5&times; more weight on morning (08:00&ndash;10:00) and evening (18:00&ndash;20:00) traffic rush hours when vehicle exhausts surge, rather than quiet midnight hours.
+                                </p>
+                                <div class="highlight-bullet">
+                                    <strong>Why the Recency Skip Highway matters:</strong> In ordinary attention models, averaging over 24 hours can blur out what just happened 10 minutes ago. Our custom skip highway directly connects the most recent hour (t=24) straight to the final output, ensuring immediate sudden spikes are never overlooked.
+                                </div>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Forward & Backward Recurrent States:</div>
+                                    <div class="formula-math katex-equation" data-tex="\vec{h}_t = \text{LSTM}(\vec{h}_{t-1}, x_t), \quad \overleftarrow{h}_t = \text{LSTM}(\overleftarrow{h}_{t+1}, x_t)">
+                                        h⃗ₜ = LSTM(h⃗ₜ₋₁, xₜ) &nbsp; , &nbsp; h⃖ₜ = LSTM(h⃖ₜ₊₁, xₜ)
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="h_t = \left[\vec{h}_t \,\|\, \overleftarrow{h}_t\right] \in \mathbb{R}^{128}">
+                                        hₜ = [ h⃗ₜ ∥ h⃖ₜ ] ∈ ℝ¹²⁸
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Temporal Attention Alignment & Context Summary:</div>
+                                    <div class="formula-math katex-equation" data-tex="e_t = v_a^T \tanh(W_a h_t + b_a), \quad \alpha_t = \frac{\exp(e_t)}{\sum_{k=1}^T \exp(e_k)}">
+                                        eₜ = vₐᵀ · tanh(Wₐ · hₜ + bₐ) &nbsp; , &nbsp; αₜ = exp(eₜ) / ∑ exp(eₖ)
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="c = \sum_{t=1}^T \alpha_t h_t \in \mathbb{R}^{128}">
+                                        c = ∑ (αₜ · hₜ) ∈ ℝ¹²⁸
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">3. Recency Skip Highway & Final Output Projection:</div>
+                                    <div class="formula-math katex-equation" data-tex="z = \left[h_T \,\|\, c\right] \in \mathbb{R}^{256}, \quad \hat{y} = W_2 \cdot \text{GELU}(\text{LayerNorm}(W_1 z + b_1)) + b_2">
+                                        z = [ h₂₄ ∥ c ] ∈ ℝ²⁵⁶ &nbsp; , &nbsp; ŷ = W₂ · GELU( LayerNorm(W₁ · z + b₁) ) + b₂
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">x<sub>t</sub></span>
+                                        <span class="var-meaning">26-dim Input Telemetry Vector</span>
+                                        <span class="var-role">Raw criteria pollutants (PM2.5, NO2), weather (Temp, Wind), and cyclical time encodings at hour t.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">&vec;h<sub>t</sub> / &larr;h<sub>t</sub></span>
+                                        <span class="var-meaning">Forward / Backward Hidden States</span>
+                                        <span class="var-role">Captures atmospheric trends evolving forwards and backwards in time (64 units each).</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">&alpha;<sub>t</sub></span>
+                                        <span class="var-meaning">Normalized Attention Weight</span>
+                                        <span class="var-role">Percentage of attention paid to hour t (&sum; &alpha;<sub>t</sub> = 1.0). Spikes during rush-hour traffic emissions.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">c</span>
+                                        <span class="var-meaning">Attention Context Vector</span>
+                                        <span class="var-role">Weighted summary of the 24-hour sequence highlighting the most critical emission intervals.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">h<sub>T</sub></span>
+                                        <span class="var-meaning">Final Time-Step State (t=24)</span>
+                                        <span class="var-role">Preserves current atmospheric momentum through the recency skip connection.</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Visual Pipeline Flow -->
+                            <div class="arch-pipeline">
+                                <span class="pipeline-label">Dataflow Pipeline:</span>
+                                <div class="pipeline-chips">
+                                    <span class="chip">24h Telemetry (24&times;26)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">BiLSTM (128 units)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Softmax Attention (&alpha;<sub>t</sub>)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Skip Highway (256 units)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">GELU Dense Regressor</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip chip-final">Predicted AQI</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 2: Multi-Head Time-Series Transformer -->
+                    <div class="card arch-card" data-category="transformer">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-ai">Self-Attention Network</span>
+                                <span class="badge badge-dl">Parallel Representation</span>
+                            </div>
+                            <h3>2. Time-Series Multi-Head Transformer with Dual Representation Pooling</h3>
+                            <div class="arch-key-stat">
+                                <span>Test MAE: <strong>4.64 AQI</strong></span>
+                                <span>Attention Heads: <strong>4</strong></span>
+                                <span>Parameters: <strong>88,200</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    Sequential models like LSTMs step through time one hour after another, which can create a bottleneck. <strong>The Transformer analyzes all 24 hours simultaneously in parallel</strong> by asking: <em>"How does the weather at 2:00 PM relate to what happened at 8:00 AM?"</em>
+                                </p>
+                                <p>
+                                    With <strong>4 parallel Attention Heads</strong>, the network divides up the work: Head 1 tracks daily solar heating cycles, Head 2 tracks wind dispersion, Head 3 watches traffic surges, and Head 4 watches background industrial stagnation.
+                                </p>
+                                <div class="highlight-bullet">
+                                    <strong>Dual Representation Pooling:</strong> Instead of taking just the last token, our custom dual-head combines the most recent timestamp with the 24-hour global average, giving the network both sharp real-time responsiveness and macroscopic diurnal context.
+                                </div>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Scaled Dot-Product Self-Attention:</div>
+                                    <div class="formula-math katex-equation" data-tex="\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right) V">
+                                        Attention(Q, K, V) = softmax( (Q · Kᵀ) / √dₖ ) · V
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Multi-Head Self-Attention Projection (h=4 heads):</div>
+                                    <div class="formula-math katex-equation" data-tex="\text{head}_i = \text{Attention}(Q W_i^Q, \; K W_i^K, \; V W_i^V)">
+                                        headᵢ = Attention(Q · Wᵢᑫ, K · Wᵢᴷ, V · Wᵢⱽ)
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="\text{MultiHead}(Q, K, V) = \text{Concat}(\text{head}_1, \dots, \text{head}_4) W^O">
+                                        MultiHead(Q, K, V) = Concat(head₁, head₂, head₃, head₄) · Wᴼ
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">3. Dual Representation Pooling Head & Forecast MLP:</div>
+                                    <div class="formula-math katex-equation" data-tex="u = \left[h_T^{\text{enc}} \,\|\, \frac{1}{T}\sum_{t=1}^T h_t^{\text{enc}}\right] \in \mathbb{R}^{128}, \quad \hat{y} = \text{MLP}(u)">
+                                        u = [ h₂₄ᵉⁿᶜ ∥ (1/24) ∑ hₜᵉⁿᶜ ] ∈ ℝ¹²⁸ &nbsp; , &nbsp; ŷ = MLP(u)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">Q (Query)</span>
+                                        <span class="var-meaning">Search Query Representation</span>
+                                        <span class="var-role">"What atmospheric condition at the current hour am I trying to explain?"</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">K (Key)</span>
+                                        <span class="var-meaning">Feature Index Key</span>
+                                        <span class="var-role">"What historical conditions existed across all 24 past timestamps?"</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">V (Value)</span>
+                                        <span class="var-meaning">Information Content Value</span>
+                                        <span class="var-role">The actual air pollution, temperature, and wind readings attached to each hour.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">&radic;d<sub>k</sub></span>
+                                        <span class="var-meaning">Dimensional Scaling Factor (&radic;16 = 4)</span>
+                                        <span class="var-role">Prevents large dot products from pushing softmax into regions with vanishing gradients.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">u</span>
+                                        <span class="var-meaning">Dual Representation Token</span>
+                                        <span class="var-role">Concatenation of latest hour embedding and 24-hour sequence average.</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Visual Pipeline Flow -->
+                            <div class="arch-pipeline">
+                                <span class="pipeline-label">Dataflow Pipeline:</span>
+                                <div class="pipeline-chips">
+                                    <span class="chip">Input (24&times;26)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Sinusoidal Positional Encoding</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">2&times; Transformer Encoders (4 Heads)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Dual Token Pooling [128]</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip chip-final">Predicted AQI</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 3: Deep Multi-Layer LSTM -->
+                    <div class="card arch-card" data-category="lstm">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-dl">Recurrent Deep Net</span>
+                                <span class="badge badge-top">Lowest Standalone DL MAE</span>
+                            </div>
+                            <h3>3. Deep Multi-Layer LSTM with Gated Memory Cells</h3>
+                            <div class="arch-key-stat">
+                                <span>Test MAE: <strong>3.62 AQI</strong></span>
+                                <span>R&sup2; Score: <strong>0.9503</strong></span>
+                                <span>Training Time: <strong>33.7s</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    Long Short-Term Memory (LSTM) solves the classic "forgetting" problem of standard neural networks using <strong>three internal neural gates</strong>:
+                                </p>
+                                <ul>
+                                    <li><strong>Forget Gate:</strong> Decides which older weather readings are no longer relevant (e.g. yesterday's brief rain shower that has already cleared up).</li>
+                                    <li><strong>Input Gate:</strong> Decides how much new sensor telemetry to write into permanent memory (e.g. a sudden spike in PM2.5 from a nearby generator).</li>
+                                    <li><strong>Output Gate:</strong> Controls what part of memory is passed forward to forecast the next hour's AQI.</li>
+                                </ul>
+                                <div class="highlight-bullet">
+                                    <strong>Why it performed so well:</strong> Gated memory cells provide a clean additive linear gradient path through the cell state (c<sub>t</sub>), allowing the model to smoothly track 24-hour diurnal day/night cycles with the lowest standalone deep learning error (3.62 MAE).
+                                </div>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Forget & Input Neural Gates:</div>
+                                    <div class="formula-math katex-equation" data-tex="f_t = \sigma(W_f x_t + U_f h_{t-1} + b_f) \quad \text{\small [Forget Gate]}">
+                                        fₜ = σ(W_f · xₜ + U_f · hₜ₋₁ + b_f) &nbsp; [Forget Gate]
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="i_t = \sigma(W_i x_t + U_i h_{t-1} + b_i) \quad \text{\small [Input Gate]}">
+                                        iₜ = σ(W_i · xₜ + U_i · hₜ₋₁ + b_i) &nbsp; [Input Gate]
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Cell Memory State & Output Gate:</div>
+                                    <div class="formula-math katex-equation" data-tex="\tilde{c}_t = \tanh(W_c x_t + U_c h_{t-1} + b_c), \quad c_t = f_t \odot c_{t-1} + i_t \odot \tilde{c}_t">
+                                        c̃ₜ = tanh(W_c · xₜ + U_c · hₜ₋₁ + b_c) &nbsp; , &nbsp; cₜ = fₜ ⊙ cₜ₋₁ + iₜ ⊙ c̃ₜ
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="o_t = \sigma(W_o x_t + U_o h_{t-1} + b_o), \quad h_t = o_t \odot \tanh(c_t)">
+                                        oₜ = σ(W_o · xₜ + U_o · hₜ₋₁ + b_o) &nbsp; , &nbsp; hₜ = oₜ ⊙ tanh(cₜ) &nbsp; [Output Gate]
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">f<sub>t</sub></span>
+                                        <span class="var-meaning">Forget Gate Vector (&isin; [0, 1])</span>
+                                        <span class="var-role">0 = completely discard past state; 1 = completely preserve history.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">i<sub>t</sub></span>
+                                        <span class="var-meaning">Input Intake Gate (&isin; [0, 1])</span>
+                                        <span class="var-role">Controls what fraction of fresh incoming sensor data enters permanent memory.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">c<sub>t</sub></span>
+                                        <span class="var-meaning">Long-Term Cell State Highway</span>
+                                        <span class="var-role">Internal memory buffer that preserves 24h diurnal background cycles without decay.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">h<sub>t</sub></span>
+                                        <span class="var-meaning">Hidden Working State</span>
+                                        <span class="var-role">Output passed to next sequence step and final dense forecast layer.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">&sigma; / tanh</span>
+                                        <span class="var-meaning">Sigmoid / Tanh Activations</span>
+                                        <span class="var-role">Sigmoid scales 0 to 1 for gating; Tanh scales -1 to 1 for state candidate values.</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Visual Pipeline Flow -->
+                            <div class="arch-pipeline">
+                                <span class="pipeline-label">Dataflow Pipeline:</span>
+                                <div class="pipeline-chips">
+                                    <span class="chip">Telemetry (24&times;26)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">LSTM Layer 1 (64 units)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Dropout (p=0.2)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">LSTM Layer 2 (64 units)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Final Step Token h<sub>24</sub></span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip chip-final">Predicted AQI</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 4: Super Hybrid Stacking Meta-Learner -->
+                    <div class="card arch-card" data-category="ensemble">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-top">Best Performing Architecture</span>
+                                <span class="badge badge-ai">Multi-Paradigm Meta-Learner</span>
+                            </div>
+                            <h3>4. Super Hybrid Stacking Meta-Learner with Convex Blending</h3>
+                            <div class="arch-key-stat">
+                                <span>Test MAE: <strong>3.61 AQI</strong></span>
+                                <span>Category Accuracy: <strong>97.67%</strong></span>
+                                <span>Models Fused: <strong>5 Paradigms</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    No single machine learning model is perfect for all weather conditions. <strong>Deep Neural Networks (LSTM, BiLSTM, Transformer)</strong> excel at smooth sequential curves and rush-hour spikes, whereas <strong>Decision Trees (HistGBDT, XGBoost, Random Forest)</strong> excel at sudden tabular threshold cutoffs (like wind suddenly dropping below 1.0 m/s).
+                                </p>
+                                <p>
+                                    Instead of naive averaging, our <strong>Stacking Meta-Learner uses Convex Constrained Optimization (SLSQP / RidgeCV)</strong> to learn exactly how much trust to place in each model. The optimizer enforces two strict mathematical rules: <em>weights cannot be negative</em>, and <em>all weights must sum up to exactly 100%</em>.
+                                </p>
+                                <div class="learned-weights-badge-grid">
+                                    <div class="weight-chip">
+                                        <span class="chip-name">Multi-Layer LSTM</span>
+                                        <span class="chip-val">67.88%</span>
+                                        <span class="chip-desc">Base sequential trend tracking</span>
+                                    </div>
+                                    <div class="weight-chip">
+                                        <span class="chip-name">BiLSTM Attention</span>
+                                        <span class="chip-val">29.83%</span>
+                                        <span class="chip-desc">Rush-hour peak emission specialist</span>
+                                    </div>
+                                    <div class="weight-chip">
+                                        <span class="chip-name">Gradient Boosting</span>
+                                        <span class="chip-val">1.40%</span>
+                                        <span class="chip-desc">Non-linear tabular thresholding</span>
+                                    </div>
+                                    <div class="weight-chip">
+                                        <span class="chip-name">Transformer</span>
+                                        <span class="chip-val">0.89%</span>
+                                        <span class="chip-desc">Multi-scale self-attention crosscheck</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Convex Constrained Stacking Optimization:</div>
+                                    <div class="formula-math katex-equation" data-tex="\hat{y}_{\text{Ensemble}} = \sum_{m=1}^M w_m \cdot f_m(X) + b">
+                                        \hat{y}_{\text{Ensemble}} = \sum_{m=1}^M w_m \cdot f_m(X) + b
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="\min_{\mathbf{w}} \; \|\mathbf{y}_{\text{val}} - \mathbf{M}\mathbf{w}\|_2^2 \quad \text{subject to } w_m \ge 0, \quad \sum_{m=1}^M w_m = 1">
+                                        \min_{\mathbf{w}} \|\mathbf{y}_{\text{val}} - \mathbf{M}\mathbf{w}\|_2^2 \quad \text{s.t. } w_m \ge 0, \; \sum_{m=1}^M w_m = 1
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Out-of-Fold Level-1 Meta-Feature Matrix:</div>
+                                    <div class="formula-math katex-equation" data-tex="\mathbf{M} = \left[\hat{\mathbf{y}}_{\text{LSTM}}, \; \hat{\mathbf{y}}_{\text{BiLSTM}}, \; \hat{\mathbf{y}}_{\text{Trans}}, \; \hat{\mathbf{y}}_{\text{HistGBDT}}, \; \hat{\mathbf{y}}_{\text{RF}}\right] \in \mathbb{R}^{N_{\text{val}} \times 5}">
+                                        \mathbf{M} = [\hat{\mathbf{y}}_{\text{LSTM}}, \; \hat{\mathbf{y}}_{\text{BiLSTM}}, \; \hat{\mathbf{y}}_{\text{Trans}}, \; \hat{\mathbf{y}}_{\text{HistGBDT}}, \; \hat{\mathbf{y}}_{\text{RF}}] \in \mathbb{R}^{N_{\text{val}} \times 5}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">f<sub>m</sub>(X)</span>
+                                        <span class="var-meaning">Level-0 Base Learner Predictions</span>
+                                        <span class="var-role">Independent predictions from 5 distinct models across neural and tree families.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">w<sub>m</sub></span>
+                                        <span class="var-meaning">Optimal Learned Blending Weight</span>
+                                        <span class="var-role">Constrained to be non-negative and sum to 100%, preventing collinear overfitting.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">M</span>
+                                        <span class="var-meaning">Level-1 Meta-Feature Matrix</span>
+                                        <span class="var-role">Matrix of out-of-fold validation forecasts evaluated on 1,290 validation hours.</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Visual Pipeline Flow -->
+                            <div class="arch-pipeline">
+                                <span class="pipeline-label">Dataflow Pipeline:</span>
+                                <div class="pipeline-chips">
+                                    <span class="chip">Raw Telemetry</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">5 Base Learners (DL + Trees)</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">Meta-Feature Matrix M</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip">SLSQP Convex Optimizer</span>
+                                    <span class="chip-arrow">&rarr;</span>
+                                    <span class="chip chip-final">State-of-the-Art Ensemble Forecast</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 5: Official CPCB AQI Engine -->
+                    <div class="card arch-card" data-category="cpcb">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-cpcb">Environmental Standard</span>
+                                <span class="badge badge-ai">CPCB National Engine</span>
+                            </div>
+                            <h3>5. Official Central Pollution Control Board (CPCB) Sub-Index Engine</h3>
+                            <div class="arch-key-stat">
+                                <span>Health Tiers: <strong>6 Categories</strong></span>
+                                <span>Pollutants Monitored: <strong>6 Criteria</strong></span>
+                                <span>Calculation: <strong>Max Sub-Index</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    In India, raw chemical concentrations (like 45 &mu;g/m&sup3; of PM2.5 or 32 &mu;g/m&sup3; of NO2) cannot be easily understood by the public. The <strong>CPCB converts these into a unified 0 to 500 scale</strong> through piecewise linear interpolation.
+                                </p>
+                                <p>
+                                    Each pollutant has its own specific concentration breakpoints corresponding to 6 health risk classes: <em>Good (0-50), Satisfactory (51-100), Moderate (101-200), Poor (201-300), Very Poor (301-400), and Severe (401-500)</em>.
+                                </p>
+                                <div class="highlight-bullet">
+                                    <strong>The Maximum Sub-Index Principle:</strong> You cannot breathe a simple average of air pollutants. If ozone or PM2.5 reaches hazardous levels while other gases are low, your health is still in danger. Therefore, CPCB dictates that the <strong>single highest sub-index determines the composite AQI</strong> and becomes the <em>Dominant Pollutant</em>.
+                                </div>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Piecewise Linear Sub-Index Interpolation:</div>
+                                    <div class="formula-math katex-equation" data-tex="I_p = \frac{I_{\text{high}} - I_{\text{low}}}{B_{\text{high}} - B_{\text{low}}} \cdot (C_p - B_{\text{low}}) + I_{\text{low}}">
+                                        I_p = \frac{I_{\text{high}} - I_{\text{low}}}{B_{\text{high}} - B_{\text{low}}} \cdot (C_p - B_{\text{low}}) + I_{\text{low}}
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Composite AQI & Dominant Pollutant Determination:</div>
+                                    <div class="formula-math katex-equation" data-tex="\text{AQI} = \max\left(I_{PM2.5}, \; I_{PM10}, \; I_{NO2}, \; I_{SO2}, \; I_{CO}, \; I_{O3}\right)">
+                                        \text{AQI} = \max(I_{PM2.5}, \; I_{PM10}, \; I_{NO2}, \; I_{SO2}, \; I_{CO}, \; I_{O3})
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="p^* = \arg\max_{p} \left(I_p\right) \quad \text{\small [Dominant Pollutant Indicator]}">
+                                        p^* = \arg\max_p (I_p)
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">C<sub>p</sub></span>
+                                        <span class="var-meaning">Ambient Measured Concentration</span>
+                                        <span class="var-role">Raw telemetry reading (&mu;g/m&sup3; for particulates/gases, mg/m&sup3; for CO).</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">[B<sub>low</sub>, B<sub>high</sub>]</span>
+                                        <span class="var-meaning">Concentration Breakpoint Interval</span>
+                                        <span class="var-role">Lower and upper concentration boundaries bounding C<sub>p</sub> for pollutant p.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">[I<sub>low</sub>, I<sub>high</sub>]</span>
+                                        <span class="var-meaning">Index Scale Category Range</span>
+                                        <span class="var-role">Corresponding standard AQI boundaries (e.g. [101, 200] for Moderate).</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">I<sub>p</sub></span>
+                                        <span class="var-meaning">Calculated Sub-Index</span>
+                                        <span class="var-role">Individual pollutant health severity rating on the 0-500 scale.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 6: Epistemic Uncertainty & Consensus Confidence -->
+                    <div class="card arch-card" data-category="uncertainty">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-ai">Uncertainty Quantification</span>
+                                <span class="badge badge-top">Safety-Critical Monitoring</span>
+                            </div>
+                            <h3>6. Epistemic Uncertainty Quantification & Real-Time Consensus Confidence</h3>
+                            <div class="arch-key-stat">
+                                <span>Confidence Range: <strong>70% &ndash; 99%</strong></span>
+                                <span>Metric: <strong>Cross-Model Disagreement</strong></span>
+                                <span>Status: <strong>Real-Time Edge Telemetry</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    In real-world campus IoT deployments, sensors occasionally glitch, accumulate dust, or drop Wi-Fi packets. A dangerous flaw of traditional AI models is that <em>they give confidently wrong answers when fed corrupted inputs</em>.
+                                </p>
+                                <p>
+                                    Our platform solves this by continuously measuring the <strong>disagreement standard deviation (&sigma;<sub>disagree</sub>) across all 5 models in the ensemble</strong>:
+                                </p>
+                                <ul>
+                                    <li><strong>High Consensus (Confidence &ge; 95%):</strong> All 5 models predict almost the identical AQI value (e.g. 72, 73, 71, 74). Atmospheric conditions are stable and sensor data is trustworthy.</li>
+                                    <li><strong>Divergent Warning (Confidence &le; 80%):</strong> One model predicts 80 while another predicts 140. This wide disagreement flags an abnormal sensor glitch or sudden weather inversion, alerting campus staff immediately.</li>
+                                </ul>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Cross-Model Epistemic Disagreement Standard Deviation:</div>
+                                    <div class="formula-math katex-equation" data-tex="\sigma_{\text{disagree}} = \sqrt{\frac{1}{K}\sum_{k=1}^K \left(\hat{y}_k - \bar{y}\right)^2}, \quad \text{where } \bar{y} = \frac{1}{K}\sum_{k=1}^K \hat{y}_k">
+                                        \sigma_{\text{disagree}} = \sqrt{\frac{1}{K}\sum_{k=1}^K (\hat{y}_k - \bar{y})^2}, \quad \bar{y} = \frac{1}{K}\sum_{k=1}^K \hat{y}_k
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Normalized Consensus Confidence Score:</div>
+                                    <div class="formula-math katex-equation" data-tex="\text{Confidence} = \text{clip}\left(1.0 - \frac{\sigma_{\text{disagree}}}{\bar{y} + 10^{-5}}, \; 0.70, \; 0.99\right) \times 100\%">
+                                        \text{Confidence} = \text{clip}\left(1.0 - \frac{\sigma_{\text{disagree}}}{\bar{y} + 10^{-5}}, \; 0.70, \; 0.99\right) \times 100\%
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">&sigma;<sub>disagree</sub></span>
+                                        <span class="var-meaning">Disagreement Standard Deviation</span>
+                                        <span class="var-role">Direct epistemic uncertainty metric measuring spread of predictions across the ensemble.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">y&#773;</span>
+                                        <span class="var-meaning">Ensemble Mean AQI Forecast</span>
+                                        <span class="var-role">Unweighted average prediction serving as the central reference anchor.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">K = 5</span>
+                                        <span class="var-meaning">Model Count in Consensus Committee</span>
+                                        <span class="var-role">LSTM, BiLSTM-Attention, Transformer, HistGBDT, and Random Forest.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">[0.70, 0.99]</span>
+                                        <span class="var-meaning">Confidence Bounds</span>
+                                        <span class="var-role">Constrained to prevent deceptive 100% certainty while maintaining a 70% baseline alert floor.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- CARD 7: Robust Huber Loss & Physics Feature Engineering -->
+                    <div class="card arch-card full-width-card" data-category="physics">
+                        <div class="card-header">
+                            <div class="header-tag-group">
+                                <span class="badge badge-dl">Sensor-Robust Objective Function</span>
+                                <span class="badge badge-ai">26-Dim Feature Engineering</span>
+                            </div>
+                            <h3>7. Robust Smooth L1 (Huber) Loss Function & Atmospheric Physics Pipeline</h3>
+                            <div class="arch-key-stat">
+                                <span>Loss Parameter: <strong>&delta; = 1.0</strong></span>
+                                <span>Engineered Features: <strong>26 Dimensions</strong></span>
+                                <span>Noise Tolerance: <strong>Up to &sigma; = 0.60</strong></span>
+                            </div>
+                        </div>
+
+                        <div class="arch-content">
+                            <!-- Plain English Intuition Box -->
+                            <div class="plain-english-box">
+                                <div class="box-tag">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+                                    <span>In Plain English (The Real-World Intuition)</span>
+                                </div>
+                                <p>
+                                    <strong>Why standard MSE Loss fails on IoT hardware:</strong> Mean Squared Error squares the difference between predicted and actual values. If an outdoor dust particle or voltage flicker produces a temporary 100-point spike, MSE creates a penalty of 10,000, causing neural network weights to explode. <strong>Huber Loss acts gently like MSE for small ordinary variations, but automatically switches to linear penalty for huge outliers</strong>, keeping the AI stable during sensor degradation.
+                                </p>
+                                <p>
+                                    <strong>Atmospheric Physics Domain Features:</strong> Rather than feeding raw numbers blindly, our 26-dimensional pipeline computes real physical interactions:
+                                </p>
+                                <ul>
+                                    <li><strong>Ventilation Index (V = W &times; T):</strong> High wind speed combined with warmer ground temperatures expands the planetary boundary layer, naturally flushing pollutants away.</li>
+                                    <li><strong>Hygroscopic Swelling Interaction ((T &times; RH) / 100):</strong> High humidity causes atmospheric aerosol particles to absorb water vapor and swell in optical mass, creating dense photochemical smog.</li>
+                                    <li><strong>Fine-to-Coarse Particulate Ratio (PM2.5 / PM10):</strong> Distinguishes vehicle combustion exhaust (high ratio &ge; 0.65) from natural mechanical road dust (low ratio &le; 0.35).</li>
+                                    <li><strong>Harmonic Time Encodings:</strong> Sine and cosine projections ensure the model understands that 23:00 (11 PM) is just 1 hour away from 00:00 (midnight), rather than 23 units apart.</li>
+                                </ul>
+                            </div>
+
+                            <!-- Mathematical Formulation (Formal KaTeX) -->
+                            <div class="math-formulation-box">
+                                <div class="box-tag">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                                    <span>Rigorous Theoretical Formulation</span>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">1. Noise-Tolerant Smooth L1 (Huber) Objective Function (&delta; = 1.0):</div>
+                                    <div class="formula-math katex-equation" data-tex="\mathcal{L}_{\delta}(y, \hat{y}) = \begin{cases} \frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \le \delta \\ \delta |y - \hat{y}| - \frac{1}{2}\delta^2 & \text{otherwise} \end{cases}">
+                                        \mathcal{L}_{\delta}(y, \hat{y}) = \begin{cases} \frac{1}{2}(y - \hat{y})^2 & \text{if } |y - \hat{y}| \le \delta \\ \delta |y - \hat{y}| - \frac{1}{2}\delta^2 & \text{otherwise} \end{cases}
+                                    </div>
+                                </div>
+
+                                <div class="formula-block">
+                                    <div class="formula-title">2. Domain Physics Feature Formulations:</div>
+                                    <div class="formula-math katex-equation" data-tex="V_{\text{vent}} = W_{\text{speed}} \cdot T_{\text{temp}} \quad \text{\small [Atmospheric Ventilation Index]}">
+                                        V_{\text{vent}} = W_{\text{speed}} \cdot T_{\text{temp}}
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="S_{\text{hygro}} = \frac{T_{\text{temp}} \cdot RH}{100} \quad \text{\small [Aerosol Hygroscopic Swelling Index]}">
+                                        S_{\text{hygro}} = \frac{T_{\text{temp}} \cdot RH}{100}
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="R_{\text{PM}} = \frac{PM_{2.5}}{PM_{10} + 10^{-5}} \quad \text{\small [Fine-to-Coarse Particulate Origin Ratio]}">
+                                        R_{\text{PM}} = \frac{PM_{2.5}}{PM_{10} + 10^{-5}}
+                                    </div>
+                                    <div class="formula-math katex-equation" data-tex="\phi_t = \left[\sin\left(\frac{2\pi h}{24}\right), \; \cos\left(\frac{2\pi h}{24}\right), \; \sin\left(\frac{2\pi m}{12}\right), \; \cos\left(\frac{2\pi m}{12}\right)\right] \quad \text{\small [Cyclical Harmonics]}">
+                                        \phi_t = [\sin(2\pi h/24), \cos(2\pi h/24), \sin(2\pi m/12), \cos(2\pi m/12)]
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Symbol Breakdown / Variable Legend -->
+                            <div class="symbol-breakdown">
+                                <div class="breakdown-title">Variable & Symbol Directory:</div>
+                                <div class="var-table">
+                                    <div class="var-row">
+                                        <span class="var-sym">&delta; = 1.0</span>
+                                        <span class="var-meaning">Huber Transition Threshold</span>
+                                        <span class="var-role">Boundary where loss switches from quadratic (MSE) to linear (MAE).</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">V<sub>vent</sub></span>
+                                        <span class="var-meaning">Ventilation Dispersion Metric</span>
+                                        <span class="var-role">Represents convective planetary boundary layer dispersion volume.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">S<sub>hygro</sub></span>
+                                        <span class="var-meaning">Hygroscopic Interaction Term</span>
+                                        <span class="var-role">Models secondary inorganic aerosol mass swelling at high relative humidity.</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">R<sub>PM</sub></span>
+                                        <span class="var-meaning">Particulate Mass Ratio</span>
+                                        <span class="var-role">Indexes whether pollution origin is vehicle exhaust (> 0.65) or windblown dust (< 0.35).</span>
+                                    </div>
+                                    <div class="var-row">
+                                        <span class="var-sym">&phi;<sub>t</sub></span>
+                                        <span class="var-meaning">Cyclical Diurnal & Seasonal Projections</span>
+                                        <span class="var-role">Continuous sin/cos harmonics representing 24-hour daily and 12-month annual periods.</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

@@ -1,95 +1,89 @@
 """
-Baseline Regression Models (Random Forest, HistGBDT, XGBoost, LightGBM)
-for air quality and AQI benchmarking across Bagging and Boosting paradigms.
+Reference forecasters the deep models must beat.
+
+* Persistence      - AQI(t+h) = last sensor AQI, linearly calibrated to reference
+* Seasonal naive   - AQI(t+h) = sensor AQI 24 h before the target hour (calibrated)
+* Ridge            - multi-output linear model on engineered lag features
+* LightGBM         - one gradient-boosted tree model per horizon (strong tabular baseline)
 """
 
-from typing import Dict, Any, Tuple, Optional
-import numpy as np
-from sklearn.ensemble import RandomForestRegressor, HistGradientBoostingRegressor
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+import warnings
+from typing import List, Optional
 
-try:
-    import xgboost as xgb
-    HAS_XGB = True
-except ImportError:
-    HAS_XGB = False
+import numpy as np
+from sklearn.linear_model import RidgeCV
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
 
 try:
     import lightgbm as lgb
-    HAS_LGB = True
-except ImportError:
-    HAS_LGB = False
+except ImportError:  # pragma: no cover
+    lgb = None
 
 
-class BaselineModels:
-    """
-    Implements traditional ML baselines across:
-    1. Bagging ensemble (RandomForestRegressor)
-    2. Gradient Boosting decision trees (HistGradientBoosting, XGBoost, LightGBM)
-    """
+class PersistenceForecaster:
+    """Naive forecasters on the sensor-derived AQI with a train-fitted linear calibration."""
+
+    def __init__(self, seasonal: bool = False):
+        self.seasonal = seasonal
+        self.a, self.b = 1.0, 0.0
+
+    def fit(self, aqi_sensor_now: np.ndarray, aqi_ref_now: np.ndarray) -> "PersistenceForecaster":
+        ok = ~(np.isnan(aqi_sensor_now) | np.isnan(aqi_ref_now))
+        self.a, self.b = np.polyfit(aqi_sensor_now[ok], aqi_ref_now[ok], 1)
+        return self
+
+    def predict(self, aqi_sensor_window: np.ndarray, horizon: int) -> np.ndarray:
+        """aqi_sensor_window: (B, L) unscaled sensor AQI history."""
+        L = aqi_sensor_window.shape[1]
+        if self.seasonal:
+            raw = aqi_sensor_window[:, L - 24: L - 24 + horizon]
+        else:
+            raw = np.repeat(aqi_sensor_window[:, -1:], horizon, axis=1)
+        return self.a * raw + self.b
+
+
+class RidgeForecaster:
     def __init__(self):
-        self.rf_model = RandomForestRegressor(
-            n_estimators=100, max_depth=12, max_features='sqrt', random_state=42
-        )
-        self.hgb_model = HistGradientBoostingRegressor(
-            max_iter=150, max_leaf_nodes=31, learning_rate=0.08, random_state=42
-        )
-        self.xgb_model = (
-            xgb.XGBRegressor(
-                n_estimators=150, max_depth=5, learning_rate=0.07, tree_method='hist', random_state=42
-            ) if HAS_XGB else None
-        )
-        self.lgb_model = (
-            lgb.LGBMRegressor(
-                n_estimators=150, max_depth=6, learning_rate=0.07, random_state=42, verbose=-1
-            ) if HAS_LGB else None
-        )
-        
-    def flatten_sequences(self, X_seq: np.ndarray) -> np.ndarray:
-        # X_seq: (N, T, D) -> (N, T * D)
-        return X_seq.reshape(X_seq.shape[0], -1)
+        self.model = make_pipeline(StandardScaler(), RidgeCV(alphas=np.logspace(-2, 3, 12)))
 
-    def fit_and_evaluate(
-        self,
-        X_train_seq: np.ndarray,
-        y_train: np.ndarray,
-        X_test_seq: np.ndarray,
-        y_test: np.ndarray
-    ) -> Dict[str, Dict[str, Any]]:
-        X_tr_flat = self.flatten_sequences(X_train_seq)
-        X_te_flat = self.flatten_sequences(X_test_seq)
-        results = {}
-        
-        # 1. Random Forest Regressor (Bagging)
-        self.rf_model.fit(X_tr_flat, y_train)
-        rf_preds = self.rf_model.predict(X_te_flat)
-        results['Random Forest'] = {
-            'MAE': round(float(mean_absolute_error(y_test, rf_preds)), 3),
-            'RMSE': round(float(np.sqrt(mean_squared_error(y_test, rf_preds))), 3),
-            'R2_Score': round(float(r2_score(y_test, rf_preds)), 4),
-            'predictions': rf_preds
-        }
-        
-        # 3. HistGradientBoosting (Boosting)
-        self.hgb_model.fit(X_tr_flat, y_train)
-        hgb_preds = self.hgb_model.predict(X_te_flat)
-        results['HistGBDT (Boosting)'] = {
-            'MAE': round(float(mean_absolute_error(y_test, hgb_preds)), 3),
-            'RMSE': round(float(np.sqrt(mean_squared_error(y_test, hgb_preds))), 3),
-            'R2_Score': round(float(r2_score(y_test, hgb_preds)), 4),
-            'predictions': hgb_preds
-        }
-        
-        # 4. XGBoost (Boosting)
-        if self.xgb_model is not None:
-            self.xgb_model.fit(X_tr_flat, y_train)
-            xgb_preds = self.xgb_model.predict(X_te_flat)
-            results['XGBoost (Boosting)'] = {
-                'MAE': round(float(mean_absolute_error(y_test, xgb_preds)), 3),
-                'RMSE': round(float(np.sqrt(mean_squared_error(y_test, xgb_preds))), 3),
-                'R2_Score': round(float(r2_score(y_test, xgb_preds)), 4),
-                'predictions': xgb_preds
-            }
-            
-        return results
+    def fit(self, X_tab: np.ndarray, Y: np.ndarray) -> "RidgeForecaster":
+        self.model.fit(X_tab, Y)
+        return self
 
+    def predict(self, X_tab: np.ndarray) -> np.ndarray:
+        return self.model.predict(X_tab)
+
+
+class LightGBMForecaster:
+    """Direct strategy: an independent boosted model for each lead time."""
+
+    def __init__(self, n_estimators: int = 600, learning_rate: float = 0.05, num_leaves: int = 31, seed: int = 42):
+        if lgb is None:
+            raise ImportError("lightgbm is required")
+        self.params = dict(n_estimators=n_estimators, learning_rate=learning_rate, num_leaves=num_leaves,
+                           subsample=0.8, subsample_freq=1, colsample_bytree=0.8, min_child_samples=40,
+                           reg_lambda=1.0, random_state=seed, verbose=-1, n_jobs=4)
+        self.models: List = []
+        self.best_iters: List[int] = []
+
+    def fit(self, X_tab: np.ndarray, Y: np.ndarray, X_val: Optional[np.ndarray] = None,
+            Y_val: Optional[np.ndarray] = None) -> "LightGBMForecaster":
+        self.models, self.best_iters = [], []
+        for h in range(Y.shape[1]):
+            m = lgb.LGBMRegressor(**self.params)
+            if X_val is not None:
+                warnings.filterwarnings("ignore", category=Warning, module="lightgbm")
+                m.fit(X_tab, Y[:, h], eval_set=[(X_val, Y_val[:, h])],
+                      callbacks=[lgb.early_stopping(50, verbose=False)])
+                self.best_iters.append(int(m.best_iteration_ or self.params["n_estimators"]))
+            else:
+                m.fit(X_tab, Y[:, h])
+            self.models.append(m)
+        return self
+
+    def predict(self, X_tab: np.ndarray) -> np.ndarray:
+        return np.stack([m.predict(X_tab) for m in self.models], axis=1)
+
+    def feature_importance(self) -> np.ndarray:
+        return np.mean([m.booster_.feature_importance("gain") for m in self.models], axis=0)

@@ -1,78 +1,44 @@
 """
-Time-Series Transformer with Multi-Head Self-Attention for Air Quality Forecasting
+Time-series Transformer encoder for multi-horizon AQI forecasting.
+
+    x (B, 48, F) -> Linear(F, d) + learned positional embedding
+                 -> 3 x pre-norm TransformerEncoderLayer (4 heads, GELU)
+                 -> [last token ; attention-weighted pool] -> MLP -> AQI(t+1 .. t+24)
+                 + linear highway from the last time step
 """
 
-import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-class PositionalEncoding(nn.Module):
-    """
-    Standard sinusoidal positional encoding for time sequences.
-    """
-    def __init__(self, d_model: int, max_len: int = 500):
-        super(PositionalEncoding, self).__init__()
-        pe = torch.zeros(max_len, d_model)
-        position = torch.arange(0, max_len, dtype=torch.float).unsqueeze(1)
-        div_term = torch.exp(torch.arange(0, d_model, 2).float() * (-math.log(10000.0) / d_model))
-        pe[:, 0::2] = torch.sin(position * div_term)
-        pe[:, 1::2] = torch.cos(position * div_term)
-        self.register_buffer('pe', pe.unsqueeze(0))
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x shape: (batch_size, seq_len, d_model)
-        seq_len = x.size(1)
-        return x + self.pe[:, :seq_len, :]
 
 class AirQualityTransformer(nn.Module):
-    """
-    Encoder-based Transformer Architecture tailored for multi-variate environmental time-series.
-    """
-    def __init__(
-        self,
-        input_dim: int,
-        d_model: int = 64,
-        nhead: int = 4,
-        num_layers: int = 2,
-        dim_feedforward: int = 128,
-        output_dim: int = 1,
-        dropout: float = 0.1
-    ):
-        super(AirQualityTransformer, self).__init__()
-        self.d_model = d_model
-        self.input_embedding = nn.Linear(input_dim, d_model)
-        self.pos_encoder = PositionalEncoding(d_model)
-        
-        encoder_layer = nn.TransformerEncoderLayer(
-            d_model=d_model,
-            nhead=nhead,
-            dim_feedforward=dim_feedforward,
-            dropout=dropout,
-            batch_first=True,
-            activation='gelu'
-        )
-        self.transformer_encoder = nn.TransformerEncoder(encoder_layer, num_layers=num_layers)
-        
-        # Dual representation head: immediate sequence recency + global self-attention pooling
+    def __init__(self, input_dim: int, horizon: int = 24, seq_len: int = 48, d_model: int = 64,
+                 nhead: int = 4, num_layers: int = 3, dim_feedforward: int = 128, dropout: float = 0.35):
+        super().__init__()
+        self.config = dict(input_dim=input_dim, horizon=horizon, seq_len=seq_len, d_model=d_model,
+                           nhead=nhead, num_layers=num_layers, dim_feedforward=dim_feedforward, dropout=dropout)
+        self.embed = nn.Linear(input_dim, d_model)
+        self.pos = nn.Parameter(torch.randn(1, seq_len, d_model) * 0.02)
+        # encoder-internal dropout disabled (regularised by weight decay, noise augmentation
+        # and the dropout head) - it is ~10x slower than the rest of the layer on CPU
+        layer = nn.TransformerEncoderLayer(d_model, nhead, dim_feedforward, 0.0,
+                                           activation="gelu", batch_first=True, norm_first=True)
+        self.encoder = nn.TransformerEncoder(layer, num_layers=num_layers, enable_nested_tensor=False)
+        self.norm = nn.LayerNorm(d_model)
+        self.pool_score = nn.Linear(d_model, 1)
         self.head = nn.Sequential(
-            nn.Linear(d_model * 2, 48),
+            nn.Linear(2 * d_model, 128),
             nn.GELU(),
             nn.Dropout(dropout),
-            nn.Linear(48, output_dim)
+            nn.Linear(128, horizon),
         )
+        self.highway = nn.Linear(input_dim, horizon)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: (batch_size, seq_len, input_dim)
-        x_emb = self.input_embedding(x) * math.sqrt(self.d_model)
-        x_pos = self.pos_encoder(x_emb)
-        encoded = self.transformer_encoder(x_pos)  # (batch_size, seq_len, d_model)
-        
-        # Dual aggregation: recency token at t and global sequence pooling
-        pooled = torch.mean(encoded, dim=1)  # (batch_size, d_model)
-        last_step = encoded[:, -1, :]  # (batch_size, d_model)
-        combined = torch.cat([last_step, pooled], dim=-1)  # (batch_size, d_model * 2)
-        
-        out = self.head(combined)
-        return out.squeeze(-1) if out.shape[-1] == 1 else out
-
+        T = x.size(1)
+        z = self.embed(x) + self.pos[:, -T:, :]
+        z = self.norm(self.encoder(z))
+        w = F.softmax(self.pool_score(z).squeeze(-1), dim=1)
+        pooled = torch.bmm(w.unsqueeze(1), z).squeeze(1)
+        return self.head(torch.cat([z[:, -1, :], pooled], dim=-1)) + self.highway(x[:, -1, :])

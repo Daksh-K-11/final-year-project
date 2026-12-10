@@ -1,0 +1,101 @@
+=== AeroSense DL training run  2026-12-10 11:11 ===
+[Data] 87,720 rows from 5 stations
+[Data] windows  train 32,045 | val 8,640 | test 43,680  (lookback 48 h, horizon 24 h, 39 features)
+[QC] spike detection  precision 79.9%  recall 92.1%
+[QC] stuck detection  precision 92.7%  recall 99.2%
+[Baseline] sensor-AQI calibration: ref = 0.537 * sensor + 24.69
+[Ridge] fitted in 3.0s
+[LightGBM] 24 horizon models fitted in 35.7s (median best iteration 34)
+[lstm] 143,768 parameters | 32,045 train / 8,640 val windows | robust augmentation: on
+[lstm] epoch 01  train 0.3382  val 0.1658  val MAE  20.44  (10.8s)  *
+[lstm] epoch 02  train 0.1996  val 0.1192  val MAE  16.41  (10.6s)  *
+[lstm] epoch 03  train 0.1307  val 0.1163  val MAE  15.49  (10.8s)  *
+[lstm] epoch 04  train 0.0997  val 0.1002  val MAE  14.34  (10.5s)  *
+[lstm] epoch 05  train 0.0797  val 0.1075  val MAE  14.36  (11.9s)
+[lstm] epoch 06  train 0.0682  val 0.1167  val MAE  14.75  (11.5s)
+[lstm] epoch 07  train 0.0567  val 0.1232  val MAE  15.21  (11.9s)
+[lstm] epoch 08  train 0.0534  val 0.1409  val MAE  16.17  (11.5s)
+[lstm] epoch 09  train 0.0471  val 0.1343  val MAE  15.72  (11.8s)
+[lstm] epoch 10  train 0.0429  val 0.1378  val MAE  15.99  (11.7s)
+[lstm] epoch 11  train 0.0406  val 0.1271  val MAE  15.53  (11.7s)
+[lstm] epoch 12  train 0.0379  val 0.1307  val MAE  15.58  (12.5s)
+[lstm] early stopping at epoch 12
+[bilstm_attn] 198,872 parameters | 32,045 train / 8,640 val windows | robust augmentation: on
+[bilstm_attn] epoch 01  train 0.3586  val 0.1623  val MAE  20.26  (18.0s)  *
+[bilstm_attn] epoch 02  train 0.1948  val 0.1103  val MAE  16.00  (19.0s)  *
+[bilstm_attn] epoch 03  train 0.1247  val 0.0998  val MAE  14.78  (17.3s)  *
+[bilstm_attn] epoch 04  train 0.0926  val 0.0944  val MAE  14.06  (17.1s)  *
+[bilstm_attn] epoch 05  train 0.0712  val 0.0944  val MAE  13.97  (39.5s)  *
+[bilstm_attn] epoch 06  train 0.0596  val 0.1136  val MAE  15.09  (44.1s)
+[bilstm_attn] epoch 07  train 0.0532  val 0.0996  val MAE  13.97  (44.7s)
+[bilstm_attn] epoch 08  train 0.0465  val 0.1056  val MAE  14.30  (39.0s)
+[bilstm_attn] epoch 09  train 0.0424  val 0.1046  val MAE  14.08  (15.4s)
+[bilstm_attn] epoch 10  train 0.0388  val 0.1170  val MAE  14.93  (15.7s)
+[bilstm_attn] epoch 11  train 0.0360  val 0.1219  val MAE  15.37  (15.7s)
+[bilstm_attn] epoch 12  train 0.0336  val 0.1152  val MAE  14.90  (16.6s)
+[bilstm_attn] epoch 13  train 0.0315  val 0.1125  val MAE  14.83  (17.7s)
+[bilstm_attn] early stopping at epoch 13
+[transformer] 126,809 parameters | 32,045 train / 8,640 val windows | robust augmentation: on
+[transformer] epoch 01  train 0.3369  val 0.1722  val MAE  21.13  (18.9s)  *
+[transformer] epoch 02  train 0.2145  val 0.1158  val MAE  16.69  (18.6s)  *
+[transformer] epoch 03  train 0.1282  val 0.1146  val MAE  15.66  (19.0s)  *
+[transformer] epoch 04  train 0.0951  val 0.1031  val MAE  14.83  (17.9s)  *
+[transformer] epoch 05  train 0.0749  val 0.1001  val MAE  14.66  (18.0s)  *
+[transformer] epoch 06  train 0.0614  val 0.0941  val MAE  14.02  (19.3s)  *
+[transformer] epoch 07  train 0.0534  val 0.0967  val MAE  14.09  (18.2s)
+[transformer] epoch 08  train 0.0484  val 0.0996  val MAE  14.18  (18.1s)
+[transformer] epoch 09  train 0.0440  val 0.0999  val MAE  14.10  (24.5s)
+[transformer] epoch 10  train 0.0399  val 0.1016  val MAE  14.30  (26.4s)
+[transformer] epoch 11  train 0.0378  val 0.1060  val MAE  14.41  (17.0s)
+[transformer] epoch 12  train 0.0343  val 0.1058  val MAE  14.70  (21.6s)
+[transformer] epoch 13  train 0.0321  val 0.1081  val MAE  14.70  (19.3s)
+[transformer] epoch 14  train 0.0312  val 0.1154  val MAE  15.26  (18.6s)
+[transformer] early stopping at epoch 14
+[lstm_standard] 143,768 parameters | 32,045 train / 8,640 val windows | robust augmentation: off
+[lstm_standard] epoch 01  train 0.3365  val 0.1660  val MAE  20.46  ( 9.9s)  *
+[lstm_standard] epoch 02  train 0.1969  val 0.1159  val MAE  16.22  ( 9.8s)  *
+[lstm_standard] epoch 03  train 0.1287  val 0.1117  val MAE  15.26  ( 9.9s)  *
+[lstm_standard] epoch 04  train 0.0969  val 0.0995  val MAE  14.21  (10.0s)  *
+[lstm_standard] epoch 05  train 0.0765  val 0.1261  val MAE  15.59  (12.5s)
+[lstm_standard] epoch 06  train 0.0632  val 0.1369  val MAE  16.08  (10.0s)
+[lstm_standard] epoch 07  train 0.0536  val 0.1244  val MAE  15.41  (11.2s)
+[lstm_standard] epoch 08  train 0.0480  val 0.1188  val MAE  15.03  (11.6s)
+[lstm_standard] epoch 09  train 0.0439  val 0.1063  val MAE  14.35  (10.7s)
+[lstm_standard] epoch 10  train 0.0401  val 0.1201  val MAE  15.23  (10.2s)
+[lstm_standard] epoch 11  train 0.0367  val 0.1322  val MAE  15.87  ( 9.7s)
+[lstm_standard] epoch 12  train 0.0345  val 0.1248  val MAE  15.62  ( 9.1s)
+[lstm_standard] early stopping at epoch 12
+[lstm_no_winter] 143,768 parameters | 24,360 train / 6,480 val windows | robust augmentation: on
+[lstm_no_winter] epoch 01  train 0.2778  val 0.1497  val MAE  19.52  ( 9.6s)  *
+[lstm_no_winter] epoch 02  train 0.1781  val 0.0928  val MAE  14.86  ( 9.8s)  *
+[lstm_no_winter] epoch 03  train 0.1126  val 0.0923  val MAE  14.32  ( 8.9s)  *
+[lstm_no_winter] epoch 04  train 0.0845  val 0.0777  val MAE  12.90  ( 9.3s)  *
+[lstm_no_winter] epoch 05  train 0.0651  val 0.0731  val MAE  12.51  ( 8.8s)  *
+[lstm_no_winter] epoch 06  train 0.0536  val 0.0827  val MAE  12.78  ( 8.8s)
+[lstm_no_winter] epoch 07  train 0.0477  val 0.0783  val MAE  12.69  ( 8.6s)
+[lstm_no_winter] epoch 08  train 0.0434  val 0.0835  val MAE  13.04  ( 8.9s)
+[lstm_no_winter] epoch 09  train 0.0402  val 0.0833  val MAE  13.12  ( 8.8s)
+[lstm_no_winter] epoch 10  train 0.0377  val 0.0730  val MAE  12.30  ( 8.5s)  *
+[lstm_no_winter] epoch 11  train 0.0352  val 0.0887  val MAE  13.36  ( 8.3s)
+[lstm_no_winter] epoch 12  train 0.0325  val 0.0876  val MAE  13.51  ( 9.2s)
+[lstm_no_winter] epoch 13  train 0.0314  val 0.0866  val MAE  13.24  ( 8.9s)
+[lstm_no_winter] epoch 14  train 0.0290  val 0.0929  val MAE  13.63  ( 8.7s)
+[lstm_no_winter] epoch 15  train 0.0272  val 0.0907  val MAE  13.50  ( 9.2s)
+[lstm_no_winter] epoch 16  train 0.0266  val 0.0879  val MAE  13.40  ( 9.3s)
+[lstm_no_winter] epoch 17  train 0.0250  val 0.0902  val MAE  13.57  (22.2s)
+[lstm_no_winter] epoch 18  train 0.0243  val 0.0866  val MAE  13.35  (23.2s)
+[lstm_no_winter] early stopping at epoch 18
+[Ensemble] mean convex weights {'lstm': np.float64(0.004), 'bilstm_attn': np.float64(0.224), 'transformer': np.float64(0.156), 'lightgbm': np.float64(0.616)} | conformal q(h=1) 0.121, q(h=24) 0.262
+[Eval] forecasting 43,680 test windows with 10 models ...
+[Test] Persistence (naive)            MAE  27.44  RMSE  44.19  R2 0.351  CatAcc  60.5%  h1 MAE 16.27  h24 MAE 19.68
+[Test] Seasonal naive (24 h)          MAE  19.69  RMSE  33.50  R2 0.627  CatAcc  68.9%  h1 MAE 19.74  h24 MAE 19.68
+[Test] Ridge regression               MAE  18.15  RMSE  29.13  R2 0.718  CatAcc  69.0%  h1 MAE 11.85  h24 MAE 18.97
+[Test] LightGBM                       MAE  17.80  RMSE  33.56  R2 0.626  CatAcc  70.3%  h1 MAE  8.31  h24 MAE 21.02
+[Test] LSTM                           MAE  18.21  RMSE  32.60  R2 0.647  CatAcc  70.1%  h1 MAE 12.42  h24 MAE 21.13
+[Test] BiLSTM + Attention             MAE  18.61  RMSE  33.87  R2 0.619  CatAcc  70.3%  h1 MAE 12.30  h24 MAE 21.57
+[Test] Transformer                    MAE  19.05  RMSE  36.08  R2 0.568  CatAcc  70.3%  h1 MAE 11.54  h24 MAE 20.86
+[Test] Hybrid Ensemble                MAE  17.06  RMSE  32.68  R2 0.645  CatAcc  72.2%  h1 MAE  8.73  h24 MAE 19.67
+[Test] LSTM (no robust training)      MAE  18.24  RMSE  32.79  R2 0.643  CatAcc  70.2%  h1 MAE 12.80  h24 MAE 21.19
+[Test] LSTM (trained without winter)  MAE  19.53  RMSE  36.97  R2 0.546  CatAcc  70.3%  h1 MAE 13.40  h24 MAE 22.17
+[Done] artefacts saved to D:\Daksh\REC Mni projects\Final year project\saved_models and D:\Daksh\REC Mni projects\Final year project\results  (20.2 min)
+[Figures] benchmark figures written to results/figures

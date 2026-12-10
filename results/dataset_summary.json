@@ -1,0 +1,459 @@
+{
+ "rows": 87720,
+ "stations": [
+  "ACAD",
+  "GATE",
+  "HOSTEL",
+  "WORKSHOP",
+  "SPORTS"
+ ],
+ "start": "2024-01-01 00:00:00",
+ "end": "2025-12-31 23:00:00",
+ "hours_per_station": 17544,
+ "missing_pct_by_station": {
+  "ACAD": {
+   "pm25": 1.21,
+   "pm10": 1.21,
+   "no2": 1.21,
+   "so2": 1.84,
+   "co": 1.21,
+   "o3": 1.21,
+   "temperature": 1.21,
+   "humidity": 1.21,
+   "wind_speed": 1.21,
+   "rainfall": 1.21
+  },
+  "GATE": {
+   "pm25": 2.15,
+   "pm10": 2.15,
+   "no2": 2.15,
+   "so2": 2.7,
+   "co": 2.15,
+   "o3": 2.15,
+   "temperature": 2.15,
+   "humidity": 2.15,
+   "wind_speed": 2.15,
+   "rainfall": 2.15
+  },
+  "HOSTEL": {
+   "pm25": 3.94,
+   "pm10": 3.94,
+   "no2": 3.94,
+   "so2": 4.54,
+   "co": 3.94,
+   "o3": 4.1,
+   "temperature": 3.94,
+   "humidity": 3.94,
+   "wind_speed": 3.94,
+   "rainfall": 3.94
+  },
+  "SPORTS": {
+   "pm25": 2.25,
+   "pm10": 1.68,
+   "no2": 1.68,
+   "so2": 1.68,
+   "co": 1.68,
+   "o3": 1.68,
+   "temperature": 1.68,
+   "humidity": 1.68,
+   "wind_speed": 1.68,
+   "rainfall": 1.68
+  },
+  "WORKSHOP": {
+   "pm25": 2.9,
+   "pm10": 2.9,
+   "no2": 2.9,
+   "so2": 2.9,
+   "co": 3.86,
+   "o3": 2.9,
+   "temperature": 2.9,
+   "humidity": 2.9,
+   "wind_speed": 2.9,
+   "rainfall": 2.9
+  }
+ },
+ "missing_pct_overall": 2.445,
+ "qc_flag_counts": {
+  "ACAD": {
+   "0": 172760,
+   "1": 2240,
+   "3": 357,
+   "4": 77,
+   "2": 6
+  },
+  "GATE": {
+   "0": 170781,
+   "1": 3866,
+   "3": 715,
+   "4": 67,
+   "2": 11
+  },
+  "HOSTEL": {
+   "0": 167640,
+   "1": 7044,
+   "3": 613,
+   "2": 9,
+   "4": 134
+  },
+  "WORKSHOP": {
+   "0": 169142,
+   "1": 5259,
+   "3": 871,
+   "4": 145,
+   "2": 23
+  },
+  "SPORTS": {
+   "0": 171803,
+   "1": 3040,
+   "3": 474,
+   "2": 10,
+   "4": 113
+  }
+ },
+ "fault_counts": {
+  "ACAD": {
+   "calibration": 9,
+   "channel_failure": 1,
+   "outage": 4,
+   "packet_loss": 192,
+   "spike": 292,
+   "stuck": 3
+  },
+  "GATE": {
+   "calibration": 7,
+   "channel_failure": 1,
+   "outage": 7,
+   "packet_loss": 344,
+   "spike": 633,
+   "stuck": 4
+  },
+  "HOSTEL": {
+   "calibration": 6,
+   "channel_failure": 2,
+   "outage": 9,
+   "packet_loss": 599,
+   "spike": 546,
+   "stuck": 4
+  },
+  "SPORTS": {
+   "calibration": 8,
+   "channel_failure": 1,
+   "outage": 5,
+   "packet_loss": 270,
+   "spike": 434,
+   "stuck": 3
+  },
+  "WORKSHOP": {
+   "calibration": 6,
+   "channel_failure": 2,
+   "outage": 8,
+   "packet_loss": 455,
+   "spike": 800,
+   "stuck": 6
+  }
+ },
+ "aqi_category_pct": {
+  "2024": {
+   "Good": 22.69,
+   "Satisfactory": 58.84,
+   "Moderate": 16.17,
+   "Poor": 1.88,
+   "Very Poor": 0.42,
+   "Severe": 0.0
+  },
+  "2025": {
+   "Good": 21.89,
+   "Satisfactory": 59.55,
+   "Moderate": 13.77,
+   "Poor": 2.8,
+   "Very Poor": 1.79,
+   "Severe": 0.21
+  }
+ },
+ "aqi_stats_by_station": {
+  "ACAD": {
+   "count": 17544.0,
+   "mean": 76.88,
+   "std": 48.15,
+   "min": 14.1,
+   "25%": 49.3,
+   "50%": 65.3,
+   "75%": 87.1,
+   "max": 500.0
+  },
+  "GATE": {
+   "count": 17544.0,
+   "mean": 81.08,
+   "std": 49.1,
+   "min": 14.8,
+   "25%": 53.08,
+   "50%": 68.2,
+   "75%": 92.5,
+   "max": 500.0
+  },
+  "HOSTEL": {
+   "count": 17544.0,
+   "mean": 79.95,
+   "std": 51.56,
+   "min": 15.1,
+   "25%": 50.8,
+   "50%": 66.5,
+   "75%": 87.8,
+   "max": 478.1
+  },
+  "SPORTS": {
+   "count": 17544.0,
+   "mean": 76.81,
+   "std": 47.42,
+   "min": 15.0,
+   "25%": 49.3,
+   "50%": 65.8,
+   "75%": 87.8,
+   "max": 500.0
+  },
+  "WORKSHOP": {
+   "count": 17544.0,
+   "mean": 84.49,
+   "std": 47.04,
+   "min": 13.9,
+   "25%": 57.5,
+   "50%": 74.1,
+   "75%": 97.9,
+   "max": 500.0
+  }
+ },
+ "monthly_mean_aqi": {
+  "2024-01": 89.08,
+  "2024-02": 111.06,
+  "2024-03": 80.27,
+  "2024-04": 70.14,
+  "2024-05": 60.85,
+  "2024-06": 60.41,
+  "2024-07": 51.8,
+  "2024-08": 56.91,
+  "2024-09": 64.04,
+  "2024-10": 92.16,
+  "2024-11": 93.13,
+  "2024-12": 101.06,
+  "2025-01": 181.23,
+  "2025-02": 93.54,
+  "2025-03": 76.15,
+  "2025-04": 70.17,
+  "2025-05": 68.47,
+  "2025-06": 56.29,
+  "2025-07": 54.47,
+  "2025-08": 61.81,
+  "2025-09": 57.28,
+  "2025-10": 74.88,
+  "2025-11": 74.73,
+  "2025-12": 116.63
+ },
+ "dominant_pollutant_pct": {
+  "PM10": 48.02,
+  "O3": 25.04,
+  "PM2.5": 24.94,
+  "CO": 1.97,
+  "NO2": 0.04
+ },
+ "events": {
+  "Bhogi bonfires": {
+   "count": 100,
+   "mean": 329.9,
+   "max": 430.2
+  },
+  "Cyclone": {
+   "count": 590,
+   "mean": 21.7,
+   "max": 80.0
+  },
+  "Diesel generator": {
+   "count": 196,
+   "mean": 95.4,
+   "max": 302.2
+  },
+  "Diwali fireworks": {
+   "count": 190,
+   "mean": 231.6,
+   "max": 386.1
+  },
+  "New Year fireworks": {
+   "count": 20,
+   "mean": 214.9,
+   "max": 310.7
+  },
+  "Regional haze (unseen)": {
+   "count": 1245,
+   "mean": 243.8,
+   "max": 500.0
+  }
+ },
+ "pollutant_means_ref": {
+  "pm25": 36.459,
+  "pm10": 67.6,
+  "no2": 15.52,
+  "so2": 6.894,
+  "co": 0.501,
+  "o3": 32.125
+ },
+ "pollutant_means_sensor": {
+  "pm25": 48.039,
+  "pm10": 82.241,
+  "no2": 21.567,
+  "so2": 6.493,
+  "co": 0.55,
+  "o3": 32.849
+ },
+ "qc_evaluation": {
+  "spike": {
+   "precision": 79.934,
+   "recall": 92.091,
+   "f1": 85.583,
+   "tp": 2422,
+   "fp": 608,
+   "fn": 208,
+   "per_channel": {
+    "pm25": {
+     "tp": 325,
+     "fp": 1,
+     "fn": 14
+    },
+    "pm10": {
+     "tp": 328,
+     "fp": 0,
+     "fn": 14
+    },
+    "no2": {
+     "tp": 315,
+     "fp": 0,
+     "fn": 7
+    },
+    "so2": {
+     "tp": 295,
+     "fp": 7,
+     "fn": 7
+    },
+    "co": {
+     "tp": 270,
+     "fp": 0,
+     "fn": 48
+    },
+    "o3": {
+     "tp": 350,
+     "fp": 0,
+     "fn": 7
+    },
+    "temperature": {
+     "tp": 276,
+     "fp": 274,
+     "fn": 43
+    },
+    "humidity": {
+     "tp": 263,
+     "fp": 326,
+     "fn": 68
+    }
+   }
+  },
+  "stuck": {
+   "precision": 92.724,
+   "recall": 99.202,
+   "f1": 95.853,
+   "tp": 497,
+   "fp": 39,
+   "fn": 4,
+   "per_channel": {
+    "pm25": {
+     "tp": 119,
+     "fp": 4,
+     "fn": 1
+    },
+    "pm10": {
+     "tp": 10,
+     "fp": 1,
+     "fn": 0
+    },
+    "no2": {
+     "tp": 17,
+     "fp": 0,
+     "fn": 0
+    },
+    "so2": {
+     "tp": 74,
+     "fp": 2,
+     "fn": 0
+    },
+    "co": {
+     "tp": 8,
+     "fp": 17,
+     "fn": 2
+    },
+    "o3": {
+     "tp": 85,
+     "fp": 3,
+     "fn": 0
+    },
+    "temperature": {
+     "tp": 45,
+     "fp": 1,
+     "fn": 1
+    },
+    "humidity": {
+     "tp": 44,
+     "fp": 2,
+     "fn": 0
+    },
+    "wind_speed": {
+     "tp": 95,
+     "fp": 9,
+     "fn": 0
+    }
+   }
+  }
+ },
+ "windows": {
+  "train": 32045,
+  "val": 8640,
+  "test": 43680
+ },
+ "feature_names": [
+  "pm25",
+  "pm10",
+  "no2",
+  "so2",
+  "co",
+  "o3",
+  "temperature",
+  "humidity",
+  "wind_speed",
+  "rainfall_log",
+  "aqi_sensor",
+  "aqi_sensor_ma24",
+  "aqi_sensor_diff1",
+  "mask_pm25",
+  "mask_pm10",
+  "mask_no2",
+  "mask_so2",
+  "mask_co",
+  "mask_o3",
+  "mask_temperature",
+  "mask_humidity",
+  "mask_wind_speed",
+  "mask_rainfall",
+  "hour_sin",
+  "hour_cos",
+  "dow_sin",
+  "dow_cos",
+  "doy_sin",
+  "doy_cos",
+  "is_weekend",
+  "is_holiday",
+  "is_festival",
+  "holiday_next24",
+  "festival_next24",
+  "st_ACAD",
+  "st_GATE",
+  "st_HOSTEL",
+  "st_WORKSHOP",
+  "st_SPORTS"
+ ]
+}

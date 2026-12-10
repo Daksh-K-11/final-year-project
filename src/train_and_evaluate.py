@@ -1,472 +1,315 @@
 """
-Training, Model Evaluation, and Metric Benchmarking Suite
+End-to-end training & benchmarking
+==================================
+
+1. Load (or generate) the campus sensor dataset.
+2. Fit the preprocessing pipeline on the 2024 training split; preprocess everything.
+3. Score the QC stage against the ground-truth fault log.
+4. Fit baselines: calibrated persistence, seasonal naive, ridge, LightGBM.
+5. Train deep models (LSTM, BiLSTM+Attention, Transformer) with robust augmentation,
+   plus two ablations (LSTM without augmentation, LSTM trained without winter).
+6. Fit the hybrid ensemble + split-conformal intervals on the validation split.
+7. Evaluate everything on the full unseen 2025 test year (all 24 horizons).
+8. Save artefacts, metrics, predictions and figures.
+
+Run:  python -m src.train_and_evaluate
 """
 
-import os
 import json
+import os
+import sys
 import time
-from typing import Dict, Any, Tuple
+from datetime import datetime
+
+import joblib
 import numpy as np
 import pandas as pd
-import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-import seaborn as sns
-
 import torch
-import torch.nn as nn
-from torch.utils.data import TensorDataset, DataLoader
-from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from src.dataset_generator import generate_campus_iot_dataset
-from src.data_preprocessor import AirQualityPreprocessor
-from src.models.lstm_model import AirQualityLSTM
-from src.models.bilstm_model import AirQualityBiLSTMAttention
-from src.models.transformer_model import AirQualityTransformer
-from src.models.baselines import BaselineModels
-from src.models.ensemble_model import AirQualityEnsemble
-from src.aqi_calculator import categorize_aqi_value
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-# Set styling for publication quality figures
-plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.available else 'default')
-plt.rcParams['font.family'] = 'sans-serif'
-plt.rcParams['font.size'] = 11
+from src import config as C  # noqa: E402
+from src.aqi_calculator import CATEGORY_NAMES, category_index  # noqa: E402
+from src.data_preprocessor import (FEAT_IDX, FEATURE_NAMES, N_FEATURES, QC_SPIKE, QC_STUCK,  # noqa: E402
+                                   AirQualityPipeline, tabular_feature_names, tabular_features)
+from src.evaluation import by_horizon, confusion, interval_scores, metrics, rounded  # noqa: E402
+from src.inference import ForecastEngine  # noqa: E402
+from src.models import (DL_CLASSES, HybridEnsemble, LightGBMForecaster, PersistenceForecaster,  # noqa: E402
+                        RidgeForecaster)
+from src.training import predict_scaled, set_seed, train_dl  # noqa: E402
 
-def compute_aqi_classification_accuracy(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """
-    Computes exact category classification accuracy based on standard CPCB AQI bands.
-    """
-    true_cats = [categorize_aqi_value(v)[0] for v in y_true]
-    pred_cats = [categorize_aqi_value(v)[0] for v in y_pred]
-    correct = sum(1 for t, p in zip(true_cats, pred_cats) if t == p)
-    return round((correct / len(true_cats)) * 100.0, 2)
+WINTER_MONTHS = [12, 1, 2]
 
-def compute_mape(y_true: np.ndarray, y_pred: np.ndarray) -> float:
-    """Computes Mean Absolute Percentage Error (MAPE)."""
-    y_true_safe = np.where(y_true == 0, 1e-5, y_true)
-    return round(float(np.mean(np.abs((y_true - y_pred) / y_true_safe)) * 100.0), 2)
 
-def train_torch_model(
-    model: nn.Module,
-    train_loader: DataLoader,
-    val_loader: DataLoader,
-    epochs: int = 35,
-    lr: float = 0.001,
-    weight_decay: float = 1e-4,
-    device: str = "cpu"
-) -> Tuple[nn.Module, Dict[str, list]]:
-    """
-    Standard PyTorch training loop with AdamW optimizer, cosine annealing scheduler,
-    and MSE / Huber loss.
-    """
-    model.to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
-    criterion = nn.SmoothL1Loss()  # Huber loss for robustness against sensor noise
-    
-    history = {'train_loss': [], 'val_loss': []}
-    best_val_loss = float('inf')
-    best_weights = None
-    
-    for epoch in range(epochs):
-        # Training Phase
-        model.train()
-        train_loss = 0.0
-        for X_batch, y_batch in train_loader:
-            X_batch, y_batch = X_batch.to(device), y_batch.to(device)
-            optimizer.zero_grad()
-            
-            outputs = model(X_batch)
-            if isinstance(outputs, tuple):
-                outputs = outputs[0]
-                
-            loss = criterion(outputs, y_batch)
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            optimizer.step()
-            train_loss += loss.item() * len(X_batch)
-            
-        scheduler.step()
-        train_loss /= len(train_loader.dataset)
-        
-        # Validation Phase
-        model.eval()
-        val_loss = 0.0
-        with torch.no_grad():
-            for X_batch, y_batch in val_loader:
-                X_batch, y_batch = X_batch.to(device), y_batch.to(device)
-                outputs = model(X_batch)
-                if isinstance(outputs, tuple):
-                    outputs = outputs[0]
-                loss = criterion(outputs, y_batch)
-                val_loss += loss.item() * len(X_batch)
-                
-        val_loss /= len(val_loader.dataset)
-        
-        history['train_loss'].append(train_loss)
-        history['val_loss'].append(val_loss)
-        
-        if val_loss < best_val_loss:
-            best_val_loss = val_loss
-            best_weights = {k: v.cpu().clone() for k, v in model.state_dict().items()}
-            
-    if best_weights is not None:
-        model.load_state_dict(best_weights)
-        
-    return model, history
+class Tee:
+    def __init__(self, path):
+        self.f = open(path, "w", encoding="utf-8")
 
-def run_full_training_and_benchmarks(
-    data_path: str = "data/campus_air_quality_raw.csv",
-    results_dir: str = "results",
-    models_dir: str = "saved_models",
-    epochs: int = 35,
-    skip_dl_training: bool = False
-) -> Dict[str, Any]:
-    """
-    Executes full pipeline: load data -> preprocess -> train baselines, DL models & Hybrid Ensemble ->
-    generate metrics & plots -> save artifacts.
-    """
-    os.makedirs(results_dir, exist_ok=True)
-    os.makedirs(models_dir, exist_ok=True)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
-    print(f"[Training Engine] Running on device: {device}")
-    
-    # 1. Load or Generate Data
-    if not os.path.exists(data_path):
+    def __call__(self, *msg):
+        line = " ".join(str(m) for m in msg)
+        print(line, flush=True)
+        self.f.write(line + "\n")
+        self.f.flush()
+
+
+# --------------------------------------------------------------------------- #
+def evaluate_qc(data, fault_log: pd.DataFrame) -> dict:
+    """Precision / recall of spike and stuck detection against injected faults."""
+    out = {}
+    for ftype, code in (("spike", QC_SPIKE), ("stuck", QC_STUCK)):
+        tp = fp = fn = 0
+        per_channel = {}
+        for st, fr in data.frames.items():
+            fl = fault_log[(fault_log.station_id == st) & (fault_log.fault_type == ftype)]
+            for ch in C.SENSOR_CHANNELS:
+                truth = pd.Series(False, index=fr.index)
+                for _, r in fl[fl.channel == ch].iterrows():
+                    truth.loc[pd.Timestamp(r.start):pd.Timestamp(r.end)] = True
+                # a fault hidden by a missing reading cannot be detected - exclude those points
+                observable = fr[f"raw_{ch}"].notna()
+                pred = fr[f"flag_{ch}"] == code
+                t, p = truth & observable, pred & observable
+                c_tp, c_fp, c_fn = int((t & p).sum()), int((~t & p).sum()), int((t & ~p).sum())
+                tp, fp, fn = tp + c_tp, fp + c_fp, fn + c_fn
+                pc = per_channel.setdefault(ch, [0, 0, 0])
+                pc[0] += c_tp; pc[1] += c_fp; pc[2] += c_fn
+        prec = tp / max(tp + fp, 1) * 100
+        rec = tp / max(tp + fn, 1) * 100
+        out[ftype] = {"precision": prec, "recall": rec, "f1": 2 * prec * rec / max(prec + rec, 1e-9),
+                      "tp": tp, "fp": fp, "fn": fn,
+                      "per_channel": {ch: {"tp": v[0], "fp": v[1], "fn": v[2]} for ch, v in per_channel.items()
+                                      if sum(v) > 0}}
+    return out
+
+
+def dataset_summary(df: pd.DataFrame, data, fault_log: pd.DataFrame) -> dict:
+    df = df.copy()
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    miss = df.groupby("station_id")[C.SENSOR_CHANNELS].apply(lambda g: g.isna().mean() * 100)
+    flags = {}
+    for st, fr in data.frames.items():
+        counts = {}
+        for ch in C.SENSOR_CHANNELS:
+            vc = fr[f"flag_{ch}"].value_counts()
+            for code, n in vc.items():
+                counts[int(code)] = counts.get(int(code), 0) + int(n)
+        flags[st] = counts
+    by_month = df.groupby([df.timestamp.dt.year, df.timestamp.dt.month])["aqi"].mean()
+    return {
+        "rows": int(len(df)), "stations": C.STATION_IDS,
+        "start": str(df.timestamp.min()), "end": str(df.timestamp.max()),
+        "hours_per_station": int(len(df) / df.station_id.nunique()),
+        "missing_pct_by_station": miss.round(2).to_dict(orient="index"),
+        "missing_pct_overall": float(df[C.SENSOR_CHANNELS].isna().mean().mean() * 100),
+        "qc_flag_counts": flags,
+        "fault_counts": fault_log.groupby(["station_id", "fault_type"]).size().unstack(fill_value=0).to_dict(orient="index"),
+        "aqi_category_pct": {str(y): g.value_counts(normalize=True).mul(100).reindex(CATEGORY_NAMES).fillna(0).round(2).to_dict()
+                             for y, g in df.groupby(df.timestamp.dt.year)["aqi_category"]},
+        "aqi_stats_by_station": df.groupby("station_id")["aqi"].describe().round(2).to_dict(orient="index"),
+        "monthly_mean_aqi": {f"{y}-{m:02d}": round(v, 2) for (y, m), v in by_month.items()},
+        "dominant_pollutant_pct": df["dominant_pollutant"].value_counts(normalize=True).mul(100).round(2).to_dict(),
+        "events": df[df.event.fillna("") != ""].groupby("event")["aqi"].agg(["count", "mean", "max"]).round(1).to_dict(orient="index"),
+        "pollutant_means_ref": {p: float(df[f"ref_{p}"].mean()) for p in C.POLLUTANTS},
+        "pollutant_means_sensor": {p: float(df[p].mean()) for p in C.POLLUTANTS},
+    }
+
+
+# --------------------------------------------------------------------------- #
+def run(quick: bool = False):
+    t_all = time.time()
+    for d in (C.RESULTS_DIR, C.FIGURES_DIR, C.MODELS_DIR):
+        os.makedirs(d, exist_ok=True)
+    log = Tee(C.RESULTS_DIR / "training_log.txt")
+    set_seed()
+    log(f"=== AeroSense DL training run  {datetime.now():%Y-%m-%d %H:%M} ===")
+
+    if not C.RAW_DATA_PATH.exists():
         from src.dataset_generator import save_default_datasets
         save_default_datasets()
-        
-    df_raw = pd.read_csv(data_path)
-    print(f"[Training Engine] Loaded dataset with {len(df_raw)} records.")
-    
-    # 2. Preprocess & Create Sequences
-    preprocessor = AirQualityPreprocessor(sequence_length=24, forecast_horizon=1)
-    X_scaled, y_scaled, df_processed = preprocessor.fit_transform(df_raw)
-    
-    # Train-Val-Test Split (Chronological 70% Train, 15% Val, 15% Test)
-    n = len(X_scaled)
-    train_end = int(0.70 * n)
-    val_end = int(0.85 * n)
-    
-    X_tr, y_tr = X_scaled[:train_end], y_scaled[:train_end]
-    X_va, y_va = X_scaled[train_end:val_end], y_scaled[train_end:val_end]
-    X_te, y_te = X_scaled[val_end:], y_scaled[val_end:]
-    
-    # Slicing Sliding Windows
-    X_tr_seq, y_tr_seq = preprocessor.create_sequences(X_tr, y_tr)
-    X_va_seq, y_va_seq = preprocessor.create_sequences(X_va, y_va)
-    X_te_seq, y_te_seq = preprocessor.create_sequences(X_te, y_te)
-    
-    y_test_actual = preprocessor.inverse_transform_target(y_te_seq.reshape(-1, 1)).flatten()
-    
-    # PyTorch DataLoaders
-    batch_size = 64
-    train_ds = TensorDataset(torch.tensor(X_tr_seq, dtype=torch.float32), torch.tensor(y_tr_seq, dtype=torch.float32))
-    val_ds = TensorDataset(torch.tensor(X_va_seq, dtype=torch.float32), torch.tensor(y_va_seq, dtype=torch.float32))
-    test_ds = TensorDataset(torch.tensor(X_te_seq, dtype=torch.float32), torch.tensor(y_te_seq, dtype=torch.float32))
-    
-    train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
-    test_loader = DataLoader(test_ds, batch_size=batch_size, shuffle=False)
-    
-    input_dim = X_tr_seq.shape[2]
-    all_metrics = {}
-    predictions_dict = {'Ground_Truth': y_test_actual.tolist()}
-    histories = {}
-    
-    # 3. Train Baselines
-    print("\n--- Training Baseline Statistical Models ---")
-    baselines = BaselineModels()
-    base_res = baselines.fit_and_evaluate(X_tr_seq, y_tr_seq, X_te_seq, y_te_seq)
-    
-    for name, res in base_res.items():
-        preds_scaled = res['predictions'].reshape(-1, 1)
-        preds_actual = preprocessor.inverse_transform_target(preds_scaled).flatten()
-        mae = mean_absolute_error(y_test_actual, preds_actual)
-        rmse = np.sqrt(mean_squared_error(y_test_actual, preds_actual))
-        r2 = r2_score(y_test_actual, preds_actual)
-        mape = compute_mape(y_test_actual, preds_actual)
-        acc = compute_aqi_classification_accuracy(y_test_actual, preds_actual)
-        
-        all_metrics[name] = {
-            'MAE': round(float(mae), 3),
-            'RMSE': round(float(rmse), 3),
-            'R2_Score': round(float(r2), 4),
-            'MAPE': mape,
-            'AQI_Category_Accuracy': acc
+    df = pd.read_csv(C.RAW_DATA_PATH)
+    fault_log = pd.read_csv(C.FAULT_LOG_PATH)
+    log(f"[Data] {len(df):,} rows from {df.station_id.nunique()} stations")
+
+    pipe = AirQualityPipeline().fit(df)
+    data = pipe.process(df)
+    pipe.save(C.MODELS_DIR / "pipeline.joblib")
+    tr, va, te = (pipe.origins(data, s) for s in ("train", "val", "test"))
+    log(f"[Data] windows  train {len(tr):,} | val {len(va):,} | test {len(te):,}  "
+        f"(lookback {pipe.lookback} h, horizon {pipe.horizon} h, {N_FEATURES} features)")
+
+    qc = evaluate_qc(data, fault_log)
+    log(f"[QC] spike detection  precision {qc['spike']['precision']:.1f}%  recall {qc['spike']['recall']:.1f}%")
+    log(f"[QC] stuck detection  precision {qc['stuck']['precision']:.1f}%  recall {qc['stuck']['recall']:.1f}%")
+    summary = dataset_summary(df, data, fault_log)
+    summary["qc_evaluation"] = qc
+    summary["windows"] = {"train": int(len(tr)), "val": int(len(va)), "test": int(len(te))}
+    summary["feature_names"] = FEATURE_NAMES
+    with open(C.RESULTS_DIR / "dataset_summary.json", "w", encoding="utf-8") as f:
+        json.dump(rounded(summary, 3), f, indent=1)
+
+    wins = lambda o: pipe.windows(data, o)[0]
+    manifest = {"created": datetime.now().isoformat(timespec="seconds"), "feature_names": FEATURE_NAMES,
+                "lookback": pipe.lookback, "horizon": pipe.horizon, "dl": {}}
+    histories, train_times = {}, {}
+
+    # ---------------- baselines ----------------
+    j = FEAT_IDX["aqi_sensor"]
+    rows_tr = np.concatenate([np.arange(s0, s1) for s0, s1 in data.seg_bounds.values()])
+    rows_tr = rows_tr[pipe.split_of(data.times[rows_tr]) == "train"]
+    aqi_s_now = data.feats[rows_tr, j] * pipe.sd[j] + pipe.mu[j]
+    persist = PersistenceForecaster(False).fit(aqi_s_now, data.target[rows_tr])
+    snaive = PersistenceForecaster(True).fit(aqi_s_now, data.target[rows_tr])
+    manifest["persistence"] = [float(persist.a), float(persist.b)]
+    manifest["seasonal_naive"] = [float(snaive.a), float(snaive.b)]
+    log(f"[Baseline] sensor-AQI calibration: ref = {persist.a:.3f} * sensor + {persist.b:.2f}")
+
+    def tab(o):
+        return np.concatenate([tabular_features(wins(o[i:i + 4096])) for i in range(0, len(o), 4096)])
+    Ttr, Tva = tab(tr), tab(va)
+    Ytr, Yva = pipe.target_actual(data, tr), pipe.target_actual(data, va)
+
+    t0 = time.time()
+    ridge = RidgeForecaster().fit(Ttr, Ytr)
+    train_times["ridge"] = time.time() - t0
+    joblib.dump(ridge, C.MODELS_DIR / "ridge.joblib")
+    log(f"[Ridge] fitted in {train_times['ridge']:.1f}s")
+
+    t0 = time.time()
+    lgbm = LightGBMForecaster(n_estimators=150 if quick else 600).fit(Ttr, Ytr, Tva, Yva)
+    train_times["lightgbm"] = time.time() - t0
+    joblib.dump(lgbm, C.MODELS_DIR / "lightgbm.joblib")
+    log(f"[LightGBM] 24 horizon models fitted in {train_times['lightgbm']:.1f}s "
+        f"(median best iteration {int(np.median(lgbm.best_iters))})")
+    imp = lgbm.feature_importance()
+    names = tabular_feature_names()
+    order = np.argsort(imp)[::-1][:20]
+    feature_importance = [{"feature": names[i], "gain": float(imp[i] / imp.sum() * 100)} for i in order]
+    del Ttr
+
+    # ---------------- deep models ----------------
+    cfg = dict(C.TRAIN_CFG)
+    if quick:
+        cfg.update(max_epochs=3, patience=2)
+    dl_jobs = [("lstm", True, None), ("bilstm_attn", True, None), ("transformer", True, None),
+               ("lstm_standard", False, None), ("lstm_no_winter", True, WINTER_MONTHS)]
+    for name, augment, exclude in dl_jobs:
+        tr_o, va_o = tr, va
+        if exclude:
+            keep = [m for m in range(1, 13) if m not in exclude]
+            tr_o = pipe.origins(data, "train", months=keep)
+            va_o = pipe.origins(data, "val", months=keep)
+        cls = DL_CLASSES[name]
+        kwargs = dict(input_dim=N_FEATURES, horizon=pipe.horizon)
+        if name == "transformer":
+            kwargs["seq_len"] = pipe.lookback
+        set_seed()
+        model = cls(**kwargs)
+        model, hist = train_dl(model, pipe, data, tr_o, va_o, augment=augment, cfg=cfg, name=name, log=log)
+        torch.save(model.state_dict(), C.MODELS_DIR / f"{name}.pt")
+        manifest["dl"][name] = {"class": cls.__name__, "config": model.config, "file": f"{name}.pt",
+                                "augmented": augment, "excluded_months": exclude or []}
+        histories[name] = hist
+        train_times[name] = hist["train_time_s"]
+
+    # ---------------- ensemble ----------------
+    val_preds = {"lightgbm": lgbm.predict(Tva)}
+    Xva = wins(va)
+    for name in ["lstm", "bilstm_attn", "transformer"]:
+        model = DL_CLASSES[name](**manifest["dl"][name]["config"])
+        model.load_state_dict(torch.load(C.MODELS_DIR / f"{name}.pt"))
+        val_preds[name] = pipe.inverse_y(predict_scaled(model, Xva))
+    ens = HybridEnsemble(C.ENSEMBLE_MEMBERS, alpha=C.CONFORMAL_ALPHA).fit(val_preds, Yva)
+    manifest["ensemble"] = ens.to_dict()
+    with open(C.MODELS_DIR / "manifest.json", "w", encoding="utf-8") as f:
+        json.dump(manifest, f, indent=1)
+    w_mean = dict(zip(ens.members, ens.weights.mean(axis=0).round(3)))
+    log(f"[Ensemble] mean convex weights {w_mean} | conformal q(h=1) {ens.q[0]:.3f}, q(h=24) {ens.q[-1]:.3f}")
+    del Xva, Tva
+
+    # ---------------- test-year evaluation ----------------
+    engine = ForecastEngine()
+    log(f"[Eval] forecasting {len(te):,} test windows with {len(engine.available)} models ...")
+    preds = engine.predict_chunked(wins, te)
+    Yte = pipe.target_actual(data, te)
+    lo, hi = engine.interval(preds["ensemble"])
+    st_te = data.station[te]
+
+    results = {"models": {}}
+    rmse_persist = by_horizon(Yte, preds["persistence"])["RMSE"]
+    for name in engine.available:
+        P = preds[name]
+        bh = by_horizon(Yte, P)
+        entry = {
+            "display": C.MODEL_DISPLAY[name],
+            "family": ("Naive" if name in ("persistence", "seasonal_naive") else
+                       "Machine learning" if name in ("ridge", "lightgbm") else
+                       "Ensemble" if name == "ensemble" else
+                       "Ablation" if name in ("lstm_standard", "lstm_no_winter") else "Deep learning"),
+            "overall": metrics(Yte, P),
+            "by_horizon": bh,
+            "skill_vs_persistence": [1 - a / b for a, b in zip(bh["RMSE"], rmse_persist)],
+            "at": {f"h{h}": metrics(Yte[:, h - 1], P[:, h - 1]) for h in C.REPORT_HORIZONS},
+            "per_station": {st: metrics(Yte[st_te == st], P[st_te == st]) for st in C.STATION_IDS},
+            "train_time_s": train_times.get(name, 0.0),
         }
-        predictions_dict[name] = preds_actual.tolist()
-        print(f"[{name}] MAE: {mae:.2f} | RMSE: {rmse:.2f} | R2: {r2:.4f} | Acc: {acc:.1f}%")
-
-    # 4. Train Deep Learning Models
-    dl_models = {
-        'LSTM': AirQualityLSTM(input_dim=input_dim, hidden_dim=64, num_layers=2),
-        'BiLSTM-Attention': AirQualityBiLSTMAttention(input_dim=input_dim, hidden_dim=64, num_layers=2),
-        'Transformer': AirQualityTransformer(input_dim=input_dim, d_model=64, nhead=4, num_layers=2)
-    }
-    
-    attention_weights_sample = None
-    
-    for model_name, model in dl_models.items():
-        ckpt_path = os.path.join(models_dir, f"{model_name.lower().replace('-', '_')}_best.pt")
-        
-        if skip_dl_training and os.path.exists(ckpt_path):
-            print(f"\n--- Loading Checkpoint for {model_name} from {ckpt_path} ---")
-            model.load_state_dict(torch.load(ckpt_path, map_location=device))
-            trained_model = model.to(device)
-            train_duration = 0.0
-        else:
-            print(f"\n--- Training {model_name} ({epochs} epochs) ---")
-            start_t = time.time()
-            trained_model, history = train_torch_model(model, train_loader, val_loader, epochs=epochs, device=device)
-            train_duration = round(time.time() - start_t, 2)
-            histories[model_name] = history
-            
-            # Save model checkpoint
-            torch.save(trained_model.state_dict(), ckpt_path)
-        
-        # Predict on Test Set
-        trained_model.eval()
-        test_preds = []
-        with torch.no_grad():
-            for X_batch, _ in test_loader:
-                X_batch = X_batch.to(device)
-                out = trained_model(X_batch)
-                if isinstance(out, tuple):
-                    out, attns = out
-                    if attention_weights_sample is None:
-                        attention_weights_sample = attns.cpu().numpy()
-                test_preds.extend(out.cpu().numpy().tolist())
-                
-        preds_scaled = np.array(test_preds).reshape(-1, 1)
-        preds_actual = preprocessor.inverse_transform_target(preds_scaled).flatten()
-        
-        mae = mean_absolute_error(y_test_actual, preds_actual)
-        rmse = np.sqrt(mean_squared_error(y_test_actual, preds_actual))
-        r2 = r2_score(y_test_actual, preds_actual)
-        mape = compute_mape(y_test_actual, preds_actual)
-        acc = compute_aqi_classification_accuracy(y_test_actual, preds_actual)
-        
-        all_metrics[model_name] = {
-            'MAE': round(float(mae), 3),
-            'RMSE': round(float(rmse), 3),
-            'R2_Score': round(float(r2), 4),
-            'MAPE': mape,
-            'AQI_Category_Accuracy': acc,
-            'Train_Time_Sec': train_duration
-        }
-        predictions_dict[model_name] = preds_actual.tolist()
-        print(f"[{model_name}] MAE: {mae:.2f} | RMSE: {rmse:.2f} | R2: {r2:.4f} | MAPE: {mape:.2f}% | Acc: {acc:.1f}%")
-
-    # 5. Build, Fit, and Benchmark Hybrid Multi-Model Ensemble
-    print("\n--- Fitting Hybrid Multi-Model Ensemble (Stacking & Adaptive Blending) ---")
-    ensemble = AirQualityEnsemble(input_dim=input_dim)
-    ensemble.bilstm = dl_models['BiLSTM-Attention']
-    ensemble.transformer = dl_models['Transformer']
-    ensemble.lstm = dl_models['LSTM']
-    ensemble.set_rf_model(baselines.rf_model)
-    boosting_model = getattr(baselines, 'xgb_model', None) or getattr(baselines, 'hgb_model', None)
-    if boosting_model is not None:
-        ensemble.set_boosting_model(boosting_model)
-    
-    # Fit meta-learner and optimal weights on validation sequence split
-    opt_weights = ensemble.fit_meta_learner(X_va_seq, y_va_seq, device=device)
-    print(f"[Ensemble Optimizer] Learned Optimal Convex Weights: {opt_weights}")
-    
-    # Save ensemble configuration and metadata
-    ensemble_cfg_path = os.path.join(models_dir, "ensemble_config.json")
-    ensemble.save(ensemble_cfg_path)
-
-    
-    # Predict on test set using Stacking Meta-Learner
-    ens_preds_scaled, ens_meta = ensemble.predict(
-        torch.tensor(X_te_seq, dtype=torch.float32),
-        mode="stacking",
-        device=device
-    )
-    ens_preds_actual = preprocessor.inverse_transform_target(ens_preds_scaled.reshape(-1, 1)).flatten()
-    
-    mae_ens = mean_absolute_error(y_test_actual, ens_preds_actual)
-    rmse_ens = np.sqrt(mean_squared_error(y_test_actual, ens_preds_actual))
-    r2_ens = r2_score(y_test_actual, ens_preds_actual)
-    mape_ens = compute_mape(y_test_actual, ens_preds_actual)
-    acc_ens = compute_aqi_classification_accuracy(y_test_actual, ens_preds_actual)
-    
-    all_metrics['Hybrid Ensemble'] = {
-        'MAE': round(float(mae_ens), 3),
-        'RMSE': round(float(rmse_ens), 3),
-        'R2_Score': round(float(r2_ens), 4),
-        'MAPE': mape_ens,
-        'AQI_Category_Accuracy': acc_ens,
-        'Weights': opt_weights,
-        'Ensemble_Type': 'Stacking Meta-Learner (RidgeCV) + Convex Blending'
-    }
-    predictions_dict['Hybrid Ensemble'] = ens_preds_actual.tolist()
-    print(f"[Hybrid Ensemble] MAE: {mae_ens:.2f} | RMSE: {rmse_ens:.2f} | R2: {r2_ens:.4f} | MAPE: {mape_ens:.2f}% | Acc: {acc_ens:.1f}%")
-
-    # 6. Save Metrics Summary & Sample Predictions
-    summary_path = os.path.join(results_dir, "metrics_summary.json")
-    with open(summary_path, 'w') as f:
-        json.dump(all_metrics, f, indent=4)
-        
-    preds_sample_path = os.path.join(results_dir, "test_predictions_sample.json")
-    with open(preds_sample_path, 'w') as f:
-        sample_out = {k: v[:200] for k, v in predictions_dict.items()}
-        json.dump(sample_out, f, indent=4)
-
-    # 7. Generate Figures & Academic Charts
-    generate_all_plots(histories, predictions_dict, all_metrics, attention_weights_sample, results_dir, opt_weights)
-    
-    print(f"\n[Training Engine] Training and benchmark suite completed successfully.")
-    print(f"Results, model checkpoints, and charts saved to: {results_dir}")
-    return all_metrics
-
-def generate_all_plots(histories, predictions_dict, all_metrics, attention_weights, results_dir, opt_weights=None):
-    """Generates publication-quality figures for First Review report, paper, and slides."""
-    
-    # 1. Training and Validation Loss Curves
-    fig, axes = plt.subplots(1, 3, figsize=(18, 5))
-    model_names = ['LSTM', 'BiLSTM-Attention', 'Transformer']
-    colors = ['#2b5c8f', '#2ca02c', '#d62728']
-    
-    for i, name in enumerate(model_names):
         if name in histories:
-            ax = axes[i]
-            epochs_range = range(1, len(histories[name]['train_loss']) + 1)
-            ax.plot(epochs_range, histories[name]['train_loss'], label='Train Loss', color=colors[i], linewidth=2.2)
-            ax.plot(epochs_range, histories[name]['val_loss'], label='Val Loss', color='#ff7f0e', linestyle='--', linewidth=2.0)
-            ax.set_title(f"{name} Learning Convergence", fontsize=13, fontweight='bold')
-            ax.set_xlabel("Epochs", fontsize=11)
-            ax.set_ylabel("Huber Loss", fontsize=11)
-            ax.legend(frameon=True)
-            ax.grid(True, alpha=0.3)
-            
-    plt.tight_layout()
-    plt.savefig(os.path.join(results_dir, "training_validation_loss.png"), dpi=300)
-    plt.close()
-    
-    # 2. Prediction vs Actual Trajectory (Zoomed 120-hour window)
-    plt.figure(figsize=(15, 6))
-    window = 120
-    gt = predictions_dict['Ground_Truth'][:window]
-    plt.plot(gt, label='Actual AQI (Ground Truth)', color='#111111', linewidth=2.8, zorder=5)
-    
-    model_plot_styles = {
-        'Random Forest': ('#ff7f0e', '--', 1.8),
-        'HistGBDT (Boosting)': ('#0ea5e9', '--', 1.8),
-        'XGBoost (Boosting)': ('#8b5cf6', ':', 1.8),
-        'LSTM': ('#1f77b4', '-.', 2.0),
-        'Transformer': ('#9467bd', '--', 2.0),
-        'BiLSTM-Attention': ('#2ca02c', '-', 2.2),
-        'Hybrid Ensemble': ('#e11d48', '-', 2.8)
-    }
-    
-    for model_name, (col, ls, lw) in model_plot_styles.items():
-        if model_name in predictions_dict:
-            z_order = 6 if model_name == 'Hybrid Ensemble' else 3
-            plt.plot(predictions_dict[model_name][:window], label=model_name, color=col, linestyle=ls, linewidth=lw, zorder=z_order)
-            
-    # Add AQI severity background shading
-    plt.axhspan(0, 50, color='#00E400', alpha=0.08, label='Good (0-50)')
-    plt.axhspan(51, 100, color='#FFFF00', alpha=0.08, label='Satisfactory (51-100)')
-    plt.axhspan(101, 200, color='#FF7E00', alpha=0.08, label='Moderate (101-200)')
-    plt.axhspan(201, 300, color='#FF0000', alpha=0.08, label='Poor (201-300)')
-    
-    plt.title("Multi-Model Air Quality Index (AQI) Forecasting vs Ground Truth (120-Hour Horizon)", fontsize=14, fontweight='bold')
-    plt.xlabel("Time Horizon (Hours)", fontsize=12)
-    plt.ylabel("Air Quality Index (AQI)", fontsize=12)
-    plt.legend(loc='upper right', bbox_to_anchor=(1.20, 1.02), frameon=True, fontsize=10)
-    plt.grid(True, alpha=0.3)
-    plt.tight_layout()
-    plt.savefig(os.path.join(results_dir, "predictions_vs_actual.png"), dpi=300)
-    plt.close()
-    
-    # 3. Model Metrics Comparative Bar Chart
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6))
-    models = list(all_metrics.keys())
-    maes = [all_metrics[m]['MAE'] for m in models]
-    rmses = [all_metrics[m]['RMSE'] for m in models]
-    r2s = [all_metrics[m]['R2_Score'] for m in models]
-    accs = [all_metrics[m]['AQI_Category_Accuracy'] for m in models]
-    
-    x = np.arange(len(models))
-    w = 0.35
-    
-    # Error metrics (lower is better)
-    b1 = ax1.bar(x - w/2, maes, width=w, label='MAE (Lower Better)', color='#4c72b0')
-    b2 = ax1.bar(x + w/2, rmses, width=w, label='RMSE (Lower Better)', color='#c44e52')
-    ax1.set_xticks(x)
-    ax1.set_xticklabels(models, rotation=20, ha='right', fontweight='bold')
-    ax1.set_ylabel("Error Score (AQI Points)", fontsize=12)
-    ax1.set_title("Forecast Error Metrics (MAE vs RMSE)", fontsize=13, fontweight='bold')
-    ax1.legend(frameon=True)
-    ax1.grid(True, alpha=0.3)
-    
-    # Accuracy & R2 Score (higher is better)
-    ax2.plot(models, r2s, marker='o', color='#55a868', linewidth=2.5, markersize=8, label='R² Score (0-1.0)')
-    ax2_twin = ax2.twinx()
-    ax2_twin.bar(x, accs, width=0.4, color='#8172b3', alpha=0.4, label='Category Accuracy (%)')
-    ax2.set_xticks(x)
-    ax2.set_xticklabels(models, rotation=20, ha='right', fontweight='bold')
-    ax2.set_ylabel("R² Goodness of Fit Score", color='#55a868', fontsize=12)
-    ax2_twin.set_ylabel("AQI Category Accuracy (%)", color='#8172b3', fontsize=12)
-    ax2.set_title("Model Fit (R²) and AQI Level Classification Accuracy", fontsize=13, fontweight='bold')
-    ax2.grid(True, alpha=0.3)
-    
-    plt.tight_layout()
-    plt.savefig(os.path.join(results_dir, "model_metrics_comparison.png"), dpi=300)
-    plt.close()
-    
-    # 4. Temporal Attention Heatmap
-    if attention_weights is not None:
-        plt.figure(figsize=(12, 5))
-        attn_avg = np.mean(attention_weights[:20, :, 0], axis=0)
-        time_steps = [f"t - {24 - i}h" for i in range(24)]
-        
-        sns.barplot(x=time_steps, y=attn_avg, palette="crest")
-        plt.xticks(rotation=60, ha='right', fontsize=9)
-        plt.title("BiLSTM Temporal Attention Weight Distribution Across 24-Hour Lookback Window", fontsize=13, fontweight='bold')
-        plt.xlabel("Historical Time Step Lag", fontsize=11)
-        plt.ylabel("Normalized Attention Weight", fontsize=11)
-        plt.tight_layout()
-        plt.savefig(os.path.join(results_dir, "attention_heatmap.png"), dpi=300)
-        plt.close()
+            entry["n_params"] = histories[name]["n_params"]
+            entry["best_epoch"] = histories[name]["best_epoch"]
+        results["models"][name] = entry
+        o = entry["overall"]
+        log(f"[Test] {C.MODEL_DISPLAY[name]:<30} MAE {o['MAE']:6.2f}  RMSE {o['RMSE']:6.2f}  R2 {o['R2']:.3f}  "
+            f"CatAcc {o['CatAcc']:5.1f}%  h1 MAE {entry['at']['h1']['MAE']:5.2f}  h24 MAE {entry['at']['h24']['MAE']:5.2f}")
 
-    # 5. Hybrid Ensemble Weights & Variance Reduction Breakdown
-    if opt_weights is not None:
-        fig, (e_ax1, e_ax2) = plt.subplots(1, 2, figsize=(15, 5))
-        
-        # Left: Optimal Convex Combination Allocation
-        keys = list(opt_weights.keys())
-        w_vals = [opt_weights[k] * 100.0 for k in keys]
-        colors_pie = ['#2ca02c', '#9467bd', '#1f77b4', '#ff7f0e', '#0ea5e9', '#8b5cf6']
-        
-        bars = e_ax1.bar(keys, w_vals, color=colors_pie[:len(keys)], edgecolor='black', linewidth=1.2, width=0.5)
-        for bar in bars:
-            h = bar.get_height()
-            e_ax1.text(bar.get_x() + bar.get_width() / 2., h + 1.0, f'{h:.1f}%', ha='center', va='bottom', fontweight='bold')
-        e_ax1.set_ylim(0, max(w_vals) + 15)
-        e_ax1.set_title("Optimal Ensemble Weight Contribution (%)", fontsize=13, fontweight='bold')
-        e_ax1.set_ylabel("Normalized Convex Weight (%)", fontsize=11)
-        e_ax1.grid(True, alpha=0.3)
-        
-        # Right: MAE Comparison showing Ensemble Superiority
-        comp_models = [m for m in ['Random Forest', 'HistGBDT (Boosting)', 'XGBoost (Boosting)', 'LSTM', 'Transformer', 'BiLSTM-Attention', 'Hybrid Ensemble'] if m in all_metrics]
-        comp_maes = [all_metrics[m]['MAE'] for m in comp_models]
-        comp_colors = ['#ff7f0e', '#0ea5e9', '#8b5cf6', '#1f77b4', '#9467bd', '#2ca02c', '#e11d48']
-        
-        b_mae = e_ax2.barh(comp_models, comp_maes, color=comp_colors[:len(comp_models)], edgecolor='black', linewidth=1.1)
-        for bar in b_mae:
-            w_val = bar.get_width()
-            e_ax2.text(w_val + 0.2, bar.get_y() + bar.get_height() / 2., f'{w_val:.2f}', ha='left', va='center', fontweight='bold')
-        e_ax2.set_xlim(0, max(comp_maes) + 2.5)
-        e_ax2.set_title("Mean Absolute Error (MAE) Comparison — Ensemble vs Individual Models", fontsize=13, fontweight='bold')
-        e_ax2.set_xlabel("MAE (Lower is Better)", fontsize=11)
-        e_ax2.grid(True, alpha=0.3)
-        
-        plt.tight_layout()
-        plt.savefig(os.path.join(results_dir, "ensemble_weights_distribution.png"), dpi=300)
-        plt.close()
+    cov_h = [interval_scores(Yte[:, h], lo[:, h], hi[:, h]) for h in range(pipe.horizon)]
+    results["ensemble"] = {
+        "members": ens.members, "weights_by_horizon": ens.weights.tolist(),
+        "mean_weights": {m: float(w) for m, w in w_mean.items()},
+        "conformal_alpha": ens.alpha, "conformal_q": ens.q.tolist(),
+        "coverage_overall": interval_scores(Yte, lo, hi),
+        "coverage_by_horizon": [c["coverage"] for c in cov_h],
+        "width_by_horizon": [c["mean_width"] for c in cov_h],
+    }
+    results["confusion"] = {f"h{h}": confusion(Yte[:, h - 1], preds["ensemble"][:, h - 1]) for h in (1, 6, 24)}
+    results["category_names"] = CATEGORY_NAMES
+    results["training_history"] = {k: {kk: v[kk] for kk in ("train_loss", "val_loss", "val_mae", "epoch_time")}
+                                   for k, v in histories.items()}
+    results["feature_importance_lightgbm"] = feature_importance
+
+    # mean BiLSTM attention over test windows (by lag) and by AQI regime
+    att = []
+    for i in range(0, len(te), 4096):
+        att.append(engine.attention(wins(te[i:i + 4096])))
+    att = np.concatenate(att)
+    high = Yte[:, 0] > 200
+    results["attention"] = {"mean": att.mean(0).tolist(),
+                            "high_aqi": att[high].mean(0).tolist() if high.any() else None,
+                            "low_aqi": att[~high].mean(0).tolist()}
+    results["meta"] = {
+        "generated": datetime.now().isoformat(timespec="seconds"),
+        "lookback_h": pipe.lookback, "horizon_h": pipe.horizon, "n_features": N_FEATURES,
+        "train_period": f"{C.TRAIN_YEAR} (excluding days {C.VAL_DAYS_OF_MONTH[0]}-{C.VAL_DAYS_OF_MONTH[1]} of each month)",
+        "val_period": f"{C.TRAIN_YEAR}, days {C.VAL_DAYS_OF_MONTH[0]}-{C.VAL_DAYS_OF_MONTH[1]} of every month",
+        "test_period": f"{C.TEST_YEAR} (entire year, unseen)",
+        "windows": summary["windows"], "report_horizons": C.REPORT_HORIZONS,
+        "quick_mode": quick, "total_time_s": time.time() - t_all,
+    }
+    with open(C.RESULTS_DIR / "metrics_summary.json", "w", encoding="utf-8") as f:
+        json.dump(rounded(results, 4), f, indent=1)
+
+    np.savez_compressed(
+        C.RESULTS_DIR / "test_predictions.npz", origins=te, times=data.times[te].values.astype("int64"),
+        station=st_te.astype(str), Y=Yte.astype(np.float32), lo=lo.astype(np.float32), hi=hi.astype(np.float32),
+        **{f"P_{k}": v for k, v in preds.items()})
+    log(f"[Done] artefacts saved to {C.MODELS_DIR} and {C.RESULTS_DIR}  ({(time.time() - t_all) / 60:.1f} min)")
+
+    try:
+        from src.plots import make_benchmark_figures
+        make_benchmark_figures()
+        log("[Figures] benchmark figures written to results/figures")
+    except Exception as e:  # figures are optional
+        log(f"[Figures] skipped: {e!r}")
+    return results
+
 
 if __name__ == "__main__":
-    run_full_training_and_benchmarks()
+    run(quick="--quick" in sys.argv)

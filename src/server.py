@@ -1,548 +1,430 @@
 """
-FastAPI Backend Server for Air Quality Prediction & IoT Monitoring Platform
+AeroSense DL - FastAPI backend for the campus air-quality forecasting dashboard.
+
+Every number served here is computed live from the trained artefacts
+(saved_models/) or read from the evaluation outputs (results/); nothing is
+hard-coded. The "live" view replays the unseen 2025 test year hour by hour.
+
+Run:  python -m src.server          ->  http://localhost:8000   (API docs at /docs)
 """
 
-import os
 import json
-from typing import Dict, Any, List, Optional
+import math
+import os
+import sys
+from contextlib import asynccontextmanager
+from typing import Dict, List, Optional
+
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
 
-import torch
-from src.aqi_calculator import calculate_overall_aqi, calculate_sub_index, categorize_aqi_value
-from src.data_preprocessor import AirQualityPreprocessor
-from src.models.lstm_model import AirQualityLSTM
-from src.models.bilstm_model import AirQualityBiLSTMAttention
-from src.models.transformer_model import AirQualityTransformer
-from src.models.ensemble_model import AirQualityEnsemble
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT_DIR not in sys.path:
+    sys.path.insert(0, ROOT_DIR)
 
-app = FastAPI(title="Campus Air Quality Deep Learning API", version="1.0.0")
+from fastapi import FastAPI, HTTPException, Query  # noqa: E402
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+from fastapi.responses import FileResponse  # noqa: E402
+from fastapi.staticfiles import StaticFiles  # noqa: E402
+from pydantic import BaseModel, Field  # noqa: E402
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+from src import config as C  # noqa: E402
+from src.aqi_calculator import (AQI_CATEGORIES, POLLUTANT_LABEL, aqi_from_arrays, calculate_overall_aqi,  # noqa: E402
+                                categorize_aqi_value, sub_index)
+from src.inference import ForecastEngine  # noqa: E402
 
-# Global State
-DATA_PATH = "data/campus_air_quality_raw.csv"
-RESULTS_DIR = "results"
-MODELS_DIR = "saved_models"
+STATE: Dict = {}
+STRESS_MODELS = ["ensemble", "lstm", "lstm_standard", "lightgbm", "persistence"]
 
-preprocessor: Optional[AirQualityPreprocessor] = None
-models_dict: Dict[str, Any] = {}
-df_cached: Optional[pd.DataFrame] = None
 
-class PredictionRequest(BaseModel):
-    model_name: str = "Hybrid Ensemble"
-    pm25: float = 45.0
-    pm10: float = 85.0
-    no2: float = 32.0
-    so2: float = 12.0
-    co: float = 1.1
-    o3: float = 38.0
-    temperature: float = 28.5
-    humidity: float = 58.0
-    wind_speed: float = 3.2
+# --------------------------------------------------------------------------- #
+# Helpers
+# --------------------------------------------------------------------------- #
+def clean(x):
+    """Recursively convert numpy / NaN values into JSON-safe Python values."""
+    if isinstance(x, dict):
+        return {str(k): clean(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [clean(v) for v in x]
+    if isinstance(x, np.ndarray):
+        return clean(x.tolist())
+    if isinstance(x, (np.floating, float)):
+        v = float(x)
+        return None if math.isnan(v) or math.isinf(v) else round(v, 3)
+    if isinstance(x, np.integer):
+        return int(x)
+    if isinstance(x, (pd.Timestamp, np.datetime64)):
+        return str(pd.Timestamp(x))
+    return x
 
-class StressTestRequest(BaseModel):
-    model_name: str = "BiLSTM-Attention"
-    noise_sigma: float = 0.15
-    missing_rate_percent: float = 10.0
 
-def load_system_state():
-    """Initializes models and datasets on startup."""
-    global preprocessor, models_dict, df_cached
-    
-    if not os.path.exists(DATA_PATH):
-        from src.dataset_generator import save_default_datasets
-        save_default_datasets()
-        
-    df_raw = pd.read_csv(DATA_PATH)
-    preprocessor = AirQualityPreprocessor(sequence_length=24, forecast_horizon=1)
-    X_s, y_s, df_clean = preprocessor.fit_transform(df_raw)
-    df_cached = df_clean.copy()
-    
-    input_dim = len(preprocessor.feature_names)
-    
-    models_dict = {
-        'LSTM': AirQualityLSTM(input_dim=input_dim, hidden_dim=64, num_layers=2),
-        'BiLSTM-Attention': AirQualityBiLSTMAttention(input_dim=input_dim, hidden_dim=64, num_layers=2),
-        'Transformer': AirQualityTransformer(input_dim=input_dim, d_model=64, nhead=4, num_layers=2)
-    }
-    
-    for name, model in models_dict.items():
-        ckpt = os.path.join(MODELS_DIR, f"{name.lower().replace('-', '_')}_best.pt")
-        if os.path.exists(ckpt):
-            model.load_state_dict(torch.load(ckpt, map_location='cpu'))
-        model.eval()
+def read_json(name: str):
+    path = C.RESULTS_DIR / name
+    if not path.exists():
+        raise HTTPException(404, f"{name} not found - run the training / failure-mode scripts first")
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
 
-    # Load Hybrid Stacking Ensemble (combines Deep Learning, Bagging, and Boosting)
-    ensemble = AirQualityEnsemble(input_dim=input_dim)
-    ensemble.bilstm = models_dict['BiLSTM-Attention']
-    ensemble.transformer = models_dict['Transformer']
-    ensemble.lstm = models_dict['LSTM']
-    ensemble.load_base_weights(MODELS_DIR)
-    ensemble_cfg = os.path.join(MODELS_DIR, "ensemble_config.json")
-    if os.path.exists(ensemble_cfg):
-        ensemble.load(ensemble_cfg)
-    models_dict['Hybrid Ensemble'] = ensemble
 
-@app.on_event("startup")
-def startup_event():
-    load_system_state()
+def cat_info(aqi: float) -> dict:
+    if aqi is None or not np.isfinite(aqi):
+        return {"category": None, "color": "#888888", "advisory": ""}
+    c, col, adv = categorize_aqi_value(float(aqi))
+    return {"category": c, "color": col, "advisory": adv}
 
-CAMPUS_STATIONS = [
-    {
-        "id": "CAMPUS_MAIN_STATION",
-        "name": "Academic Quad (Super-Site)",
-        "location": "Main Academic Block Central Courtyard",
-        "type": "Continuous Ambient Air Quality Monitoring Station (CAAQMS)",
-        "status": "Online",
-        "sensors_active": 9,
-        "calibration_date": "2026-09-15",
-        "pm25_factor": 1.0,
-        "pm10_factor": 1.0,
-        "no2_factor": 1.0,
-        "so2_factor": 1.0,
-        "co_factor": 1.0,
-        "o3_factor": 1.0,
-        "temp_offset": 0.0,
-        "hum_offset": 0.0
-    },
-    {
-        "id": "CAMPUS_MAIN_GATE",
-        "name": "Main Transit Gate & Bus Terminal",
-        "location": "South Campus Entry & Vehicle Transit Corridor",
-        "type": "Traffic & Particulate Exposure Node",
-        "status": "Online",
-        "sensors_active": 9,
-        "calibration_date": "2026-09-12",
-        "pm25_factor": 1.35,
-        "pm10_factor": 1.42,
-        "no2_factor": 1.55,
-        "so2_factor": 1.20,
-        "co_factor": 1.45,
-        "o3_factor": 0.82,
-        "temp_offset": 0.8,
-        "hum_offset": -3.0
-    },
-    {
-        "id": "CAMPUS_HOSTEL_BLOCK",
-        "name": "Student Residential & Hostel Zone",
-        "location": "North Hostel Quadrangle",
-        "type": "Residential Air Health Node",
-        "status": "Online",
-        "sensors_active": 9,
-        "calibration_date": "2026-09-18",
-        "pm25_factor": 0.88,
-        "pm10_factor": 0.85,
-        "no2_factor": 0.78,
-        "so2_factor": 0.85,
-        "co_factor": 0.90,
-        "o3_factor": 1.05,
-        "temp_offset": -0.6,
-        "hum_offset": 4.0
-    },
-    {
-        "id": "CAMPUS_TECH_PARK",
-        "name": "Tech Innovation Labs & Library",
-        "location": "East Academic Complex & Green Corridor",
-        "type": "Indoor/Outdoor Transition Node",
-        "status": "Online",
-        "sensors_active": 9,
-        "calibration_date": "2026-09-14",
-        "pm25_factor": 0.92,
-        "pm10_factor": 0.90,
-        "no2_factor": 0.95,
-        "so2_factor": 0.90,
-        "co_factor": 0.85,
-        "o3_factor": 1.10,
-        "temp_offset": -0.4,
-        "hum_offset": 1.5
-    },
-    {
-        "id": "CAMPUS_SPORTS_GREENS",
-        "name": "Sports Arena & Botanical Greens",
-        "location": "West Recreation Grounds",
-        "type": "Ecological Baseline Station",
-        "status": "Online",
-        "sensors_active": 9,
-        "calibration_date": "2026-09-10",
-        "pm25_factor": 0.72,
-        "pm10_factor": 0.70,
-        "no2_factor": 0.65,
-        "so2_factor": 0.70,
-        "co_factor": 0.70,
-        "o3_factor": 1.25,
-        "temp_offset": -1.2,
-        "hum_offset": 6.0
-    }
-]
 
-def get_station_profile(station_id: Optional[str]) -> dict:
-    if not station_id:
-        return CAMPUS_STATIONS[0]
-    for s in CAMPUS_STATIONS:
-        if s["id"] == station_id:
-            return s
-    return CAMPUS_STATIONS[0]
+def parse_time(t: Optional[str]) -> pd.Timestamp:
+    lo, hi = STATE["replay_start"], STATE["replay_end"]
+    if not t:
+        return STATE["default_time"]
+    ts = pd.Timestamp(t).floor("h")
+    return min(max(ts, lo), hi)
 
+
+def check_station(station: str) -> str:
+    if station not in C.STATION_IDS:
+        raise HTTPException(400, f"unknown station '{station}'")
+    return station
+
+
+def window_slice(station: str, origin: pd.Timestamp, before_h: int = 120, after_h: int = 24) -> pd.DataFrame:
+    df = STATE["df_by_station"][station]
+    return df.loc[origin - pd.Timedelta(hours=before_h): origin + pd.Timedelta(hours=after_h)].reset_index()
+
+
+def forecast_from_raw(raw: pd.DataFrame, origin: pd.Timestamp, station: str, which: List[str],
+                      impute_method: str = "decay_clim", use_qc: bool = True):
+    pipe = STATE["engine"].pipe
+    data = pipe.process(raw, impute_method=impute_method, use_qc=use_qc, keep_frames=True)
+    row = data.row_of(station, origin)
+    X, _ = pipe.windows(data, np.array([row]))
+    preds = STATE["engine"].predict(X, which)
+    return data, row, X, {k: v[0] for k, v in preds.items()}
+
+
+# --------------------------------------------------------------------------- #
+# Startup
+# --------------------------------------------------------------------------- #
+def load_state():
+    engine = ForecastEngine()
+    df = pd.read_csv(C.RAW_DATA_PATH)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    data = engine.pipe.process(df, keep_frames=True)
+    STATE.update(engine=engine, df=df, data=data,
+                 df_by_station={s: g.set_index("timestamp").sort_index() for s, g in df.groupby("station_id")})
+    start = pd.Timestamp(f"{C.TEST_YEAR}-01-01 00:00")
+    end = pd.Timestamp(f"{C.TEST_YEAR}-12-31 23:00") - pd.Timedelta(hours=engine.pipe.horizon)
+    now = pd.Timestamp.now().floor("h")
+    try:
+        default = now.replace(year=C.TEST_YEAR)
+    except ValueError:  # 29 February
+        default = now.replace(year=C.TEST_YEAR, day=28)
+    STATE.update(replay_start=start, replay_end=end, default_time=min(max(default, start), end))
+    with open(C.STATION_META_PATH, encoding="utf-8") as f:
+        STATE["station_meta"] = json.load(f)
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    load_state()
+    yield
+
+
+app = FastAPI(title="AeroSense DL - Campus Air Quality Forecasting API", version="2.0.0", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+# --------------------------------------------------------------------------- #
+# Read-only endpoints
+# --------------------------------------------------------------------------- #
 @app.get("/api/health")
-def get_health():
-    return {
-        "status": "healthy",
-        "models_loaded": list(models_dict.keys()),
-        "dataset_records": len(df_cached) if df_cached is not None else 0,
-        "device": "cuda" if torch.cuda.is_available() else "cpu",
-        "active_stations": len(CAMPUS_STATIONS)
-    }
+def health():
+    e = STATE["engine"]
+    return {"status": "ok", "models": e.available, "rows": int(len(STATE["df"])), "stations": C.STATION_IDS,
+            "trained": e.manifest.get("created")}
 
-@app.get("/api/stations")
-def get_stations():
-    return {
-        "stations": [
-            {
-                "id": s["id"],
-                "name": s["name"],
-                "location": s["location"],
-                "type": s["type"],
-                "status": s["status"],
-                "sensors_active": s["sensors_active"],
-                "calibration_date": s["calibration_date"]
-            }
-            for s in CAMPUS_STATIONS
-        ]
-    }
 
-@app.get("/api/models/info")
-def get_models_info():
-    return {
-        "models": [
-            {
-                "id": "Hybrid Ensemble",
-                "name": "Super Hybrid Stacking Ensemble",
-                "type": "Stacking Meta-Learner + Convex Blending",
-                "mae": 3.612,
-                "rmse": 4.705,
-                "r2": 0.9499,
-                "accuracy": 97.67,
-                "latency_ms": 7.4,
-                "is_recommended": True,
-                "description": "Combines Deep Temporal BiLSTM-Attention, Transformer, Multi-layer LSTM, and Gradient Boosted Trees via a RidgeCV meta-estimator.",
-                "weights": {
-                    "LSTM": 0.6788,
-                    "BiLSTM-Attention": 0.2983,
-                    "Gradient Boosting": 0.0140,
-                    "Transformer": 0.0089,
-                    "Random Forest": 0.0000
-                }
-            },
-            {
-                "id": "LSTM",
-                "name": "Deep Multi-Layer LSTM",
-                "type": "Recurrent Neural Network",
-                "mae": 3.624,
-                "rmse": 4.688,
-                "r2": 0.9503,
-                "accuracy": 97.21,
-                "latency_ms": 2.9,
-                "is_recommended": False,
-                "description": "2-layer stacked LSTM with 64 hidden dimensions, optimized for sequential long-term atmospheric dependency tracking."
-            },
-            {
-                "id": "BiLSTM-Attention",
-                "name": "BiLSTM + Temporal Attention",
-                "type": "Bidirectional Recurrent + Attention Mechanism",
-                "mae": 4.084,
-                "rmse": 5.236,
-                "r2": 0.9379,
-                "accuracy": 96.90,
-                "latency_ms": 3.8,
-                "is_recommended": False,
-                "description": "Bidirectional LSTM context generator paired with softmax temporal attention weights over past 24 lag intervals for feature attribution."
-            },
-            {
-                "id": "Transformer",
-                "name": "Time-Series Transformer",
-                "type": "Multi-Head Self-Attention Network",
-                "mae": 4.643,
-                "rmse": 5.979,
-                "r2": 0.9191,
-                "accuracy": 97.05,
-                "latency_ms": 5.1,
-                "is_recommended": False,
-                "description": "2-layer multi-head self-attention encoder (4 heads, d_model=64) with sinusoidal temporal positional encodings."
-            }
-        ]
-    }
+@app.get("/api/meta")
+def meta():
+    e = STATE["engine"]
+    kits = STATE["station_meta"].get("sensor_kits", {})
+    return clean({
+        "stations": [{**s, "sensor_kit": kits.get(s["id"], {})} for s in C.STATIONS],
+        "models": [{"id": m, "name": C.MODEL_DISPLAY[m]} for m in e.available],
+        "replay_start": str(STATE["replay_start"]), "replay_end": str(STATE["replay_end"]),
+        "default_time": str(STATE["default_time"]),
+        "lookback": e.pipe.lookback, "horizon": e.pipe.horizon,
+        "categories": [{"max": (None if not np.isfinite(hi) else hi), "name": n, "color": c, "advisory": a}
+                       for hi, n, c, a in AQI_CATEGORIES],
+        "channels": [{"id": ch, "label": C.CHANNEL_LABELS[ch], "unit": C.CHANNEL_UNITS[ch]} for ch in C.SENSOR_CHANNELS],
+        "trained": e.manifest.get("created"),
+        "ensemble_members": e.ensemble.members,
+        "events": {"festivals": STATE["station_meta"].get("festivals"), "haze": STATE["station_meta"].get("haze_episode"),
+                   "cyclones": STATE["station_meta"].get("cyclones")},
+    })
 
-@app.get("/api/telemetry/latest")
-def get_latest_telemetry(station_id: Optional[str] = "CAMPUS_MAIN_STATION"):
-    if df_cached is None or len(df_cached) == 0:
-        raise HTTPException(status_code=404, detail="Dataset not loaded")
-    latest = df_cached.iloc[-1].to_dict()
-    profile = get_station_profile(station_id)
-    
-    def safe_float(val, factor=1.0, offset=0.0, default=0.0):
-        if val is None or pd.isna(val) or np.isnan(val):
-            return default
-        return round(max(0.1, float(val) * factor + offset), 2)
-    
-    # Calculate sub-indices with station calibration
-    pols = {
-        'PM2.5': safe_float(latest.get('pm25', 45.0), profile["pm25_factor"]),
-        'PM10': safe_float(latest.get('pm10', 85.0), profile["pm10_factor"]),
-        'NO2': safe_float(latest.get('no2', 32.0), profile["no2_factor"]),
-        'SO2': safe_float(latest.get('so2', 12.0), profile["so2_factor"]),
-        'CO': safe_float(latest.get('co', 1.1), profile["co_factor"]),
-        'O3': safe_float(latest.get('o3', 38.0), profile["o3_factor"])
-    }
-    aqi_val, dom_pol, cat, col, adv, sub_indices = calculate_overall_aqi(pols)
-    
-    return {
-        "timestamp": str(latest.get('timestamp')),
-        "station_id": profile["id"],
-        "station_name": profile["name"],
-        "station_location": profile["location"],
-        "station_type": profile["type"],
-        "telemetry": {
-            "pm25": pols['PM2.5'],
-            "pm10": pols['PM10'],
-            "no2": pols['NO2'],
-            "so2": pols['SO2'],
-            "co": pols['CO'],
-            "o3": pols['O3'],
-            "temperature": safe_float(latest.get('temperature', 28.5), offset=profile["temp_offset"]),
-            "humidity": safe_float(latest.get('humidity', 58.0), offset=profile["hum_offset"]),
-            "wind_speed": safe_float(latest.get('wind_speed', 3.2))
-        },
-        "aqi_summary": {
-            "aqi": aqi_val,
-            "dominant_pollutant": dom_pol,
-            "category": cat,
-            "color": col,
-            "health_advisory": adv,
-            "sub_indices": sub_indices
-        }
-    }
-
-@app.get("/api/telemetry/history")
-def get_telemetry_history(hours: int = 72, station_id: Optional[str] = "CAMPUS_MAIN_STATION"):
-    if df_cached is None:
-        raise HTTPException(status_code=404, detail="Data not available")
-    subset = df_cached.tail(hours).copy()
-    profile = get_station_profile(station_id)
-    
-    pm25_vals = [round(max(1.0, float(v) * profile["pm25_factor"]), 1) for v in subset['pm25'].fillna(25)]
-    pm10_vals = [round(max(2.0, float(v) * profile["pm10_factor"]), 1) for v in subset['pm10'].fillna(45)]
-    no2_vals = [round(max(1.0, float(v) * profile["no2_factor"]), 1) for v in subset['no2'].fillna(20)]
-    aqi_vals = [round(max(10.0, float(v) * profile["pm25_factor"]), 1) for v in subset['aqi'].fillna(50)]
-    temp_vals = [round(float(v) + profile["temp_offset"], 1) for v in subset['temperature'].fillna(25)]
-    hum_vals = [round(min(99.0, max(10.0, float(v) + profile["hum_offset"])), 1) for v in subset['humidity'].fillna(50)]
-    
-    return {
-        "station_id": profile["id"],
-        "station_name": profile["name"],
-        "timestamps": subset['timestamp'].astype(str).tolist(),
-        "aqi": aqi_vals,
-        "pm25": pm25_vals,
-        "pm10": pm10_vals,
-        "no2": no2_vals,
-        "temperature": temp_vals,
-        "humidity": hum_vals
-    }
 
 @app.get("/api/metrics")
-def get_metrics_summary():
-    metrics_path = os.path.join(RESULTS_DIR, "metrics_summary.json")
-    if os.path.exists(metrics_path):
-        with open(metrics_path, 'r') as f:
-            return json.load(f)
-    return {
-        "Random Forest": {"MAE": 4.321, "RMSE": 5.765, "R2_Score": 0.9248, "MAPE": 3.27, "AQI_Category_Accuracy": 96.59},
-        "HistGBDT (Boosting)": {"MAE": 3.61, "RMSE": 4.84, "R2_Score": 0.947, "MAPE": 2.73, "AQI_Category_Accuracy": 97.67},
-        "XGBoost (Boosting)": {"MAE": 3.594, "RMSE": 4.841, "R2_Score": 0.947, "MAPE": 2.72, "AQI_Category_Accuracy": 97.75},
-        "LSTM": {"MAE": 3.624, "RMSE": 4.688, "R2_Score": 0.9503, "MAPE": 2.79, "AQI_Category_Accuracy": 97.21},
-        "BiLSTM-Attention": {"MAE": 4.084, "RMSE": 5.236, "R2_Score": 0.9379, "MAPE": 3.15, "AQI_Category_Accuracy": 96.9},
-        "Transformer": {"MAE": 4.643, "RMSE": 5.979, "R2_Score": 0.9191, "MAPE": 3.65, "AQI_Category_Accuracy": 97.05},
-        "Hybrid Ensemble": {"MAE": 3.612, "RMSE": 4.705, "R2_Score": 0.9499, "MAPE": 2.77, "AQI_Category_Accuracy": 97.67}
-    }
+def get_metrics():
+    return read_json("metrics_summary.json")
 
-@app.get("/api/export/summary")
-def get_export_summary(station_id: Optional[str] = "CAMPUS_MAIN_STATION"):
-    latest_data = get_latest_telemetry(station_id=station_id)
-    metrics_data = get_metrics_summary()
-    return {
-        "platform": "AeroSense DL - Campus Air Quality AI Platform",
-        "generated_at": pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "station": {
-            "id": latest_data["station_id"],
-            "name": latest_data["station_name"],
-            "location": latest_data["station_location"]
-        },
-        "latest_readings": latest_data["telemetry"],
-        "cpcb_aqi_status": latest_data["aqi_summary"],
-        "benchmark_summary": metrics_data
-    }
 
 @app.get("/api/failure-modes")
-def get_failure_modes_summary():
-    path = os.path.join(RESULTS_DIR, "failure_mode_summary.json")
-    if os.path.exists(path):
-        with open(path, 'r') as f:
-            return json.load(f)
-    return {"message": "Failure mode analysis running or pending."}
+def get_failure_modes():
+    return read_json("failure_mode_summary.json")
 
-@app.post("/api/predict")
-def predict_aqi(req: PredictionRequest):
-    if preprocessor is None or req.model_name not in models_dict:
-        raise HTTPException(status_code=400, detail="Invalid model or uninitialized preprocessor")
-        
-    model = models_dict[req.model_name]
-    
-    # Calculate baseline analytical AQI
-    pols = {
-        'PM2.5': req.pm25,
-        'PM10': req.pm10,
-        'NO2': req.no2,
-        'SO2': req.so2,
-        'CO': req.co,
-        'O3': req.o3
-    }
-    exact_aqi, dom_pol, cat, col, adv, sub_indices = calculate_overall_aqi(pols)
-    
-    # Run sequence inference through deep learning model
-    # Construct realistic historical 24h context with current reading as latest
-    hist_df = df_cached.tail(23).copy()
-    new_row = {
-        'timestamp': pd.Timestamp.now().strftime("%Y-%m-%d %H:%M:%S"),
-        'pm25': req.pm25, 'pm10': req.pm10, 'no2': req.no2, 'so2': req.so2,
-        'co': req.co, 'o3': req.o3, 'temperature': req.temperature,
-        'humidity': req.humidity, 'wind_speed': req.wind_speed,
-        'hour': pd.Timestamp.now().hour, 'month': pd.Timestamp.now().month,
-        'day_of_week': pd.Timestamp.now().dayofweek, 'aqi': exact_aqi
-    }
-    full_window = pd.concat([hist_df, pd.DataFrame([new_row])], ignore_index=True)
-    
-    X_s, _, _ = preprocessor.transform(full_window)
-    X_input = torch.tensor(X_s[-24:].reshape(1, 24, -1), dtype=torch.float32)
-    
-    model.eval()
-    attn_distribution = None
-    confidence_val = 0.97
-    component_preds = {}
-    
-    if req.model_name in ['Hybrid Ensemble', 'Ensemble'] or isinstance(model, AirQualityEnsemble):
-        out, meta_info = model.predict(X_input, mode="stacking", device="cpu")
-        preds_scaled = np.array(out).reshape(-1, 1)
-        predicted_aqi = float(preprocessor.inverse_transform_target(preds_scaled)[0, 0])
-        confidence_val = meta_info.get('confidence_score', [0.97])[0]
-        
-        # De-normalize sub-model predictions
-        for c_name, c_vals in meta_info.get('components', {}).items():
-            c_s = np.array(c_vals).reshape(-1, 1)
-            component_preds[c_name] = round(float(preprocessor.inverse_transform_target(c_s)[0, 0]), 1)
-            
-        attns = meta_info.get('attention_weights')
-        if attns is not None:
-            attn_distribution = attns[0, :, 0].tolist() if attns.ndim == 3 else attns.tolist()
-    else:
-        with torch.no_grad():
-            out = model(X_input)
-            if isinstance(out, tuple):
-                out, attns = out
-                attn_distribution = attns[0, :, 0].cpu().numpy().tolist()
-                
-            preds_scaled = out.cpu().numpy().reshape(-1, 1)
-            predicted_aqi = float(preprocessor.inverse_transform_target(preds_scaled)[0, 0])
-            
-    pred_cat, pred_col, pred_adv = categorize_aqi_value(predicted_aqi)
-    
-    return {
-        "model_used": req.model_name,
-        "predicted_aqi_24h_ahead": round(predicted_aqi, 2),
-        "instantaneous_aqi": exact_aqi,
-        "category": pred_cat,
-        "color": pred_col,
-        "health_advisory": pred_adv,
-        "dominant_pollutant": dom_pol,
-        "sub_indices": sub_indices,
-        "attention_weights": attn_distribution,
-        "confidence_score": confidence_val,
-        "component_predictions": component_preds
-    }
 
-@app.post("/api/stress-test/simulate")
-def simulate_stress_test(req: StressTestRequest):
-    if preprocessor is None or req.model_name not in models_dict:
-        raise HTTPException(status_code=400, detail="Invalid request parameters")
-        
-    model = models_dict[req.model_name]
-    sample_seq = df_cached.tail(24).copy()
-    
-    # 1. Apply Missing Packet Drop Rate
-    if req.missing_rate_percent > 0:
-        drop_frac = req.missing_rate_percent / 100.0
-        cols = ['pm25', 'pm10', 'no2', 'so2', 'co', 'o3']
-        for col in cols:
-            mask = np.random.rand(len(sample_seq)) < drop_frac
-            sample_seq.loc[mask, col] = np.nan
-            
-    # Clean sequence via preprocessor
-    X_s, y_s, _ = preprocessor.transform(sample_seq)
-    
-    # 2. Inject Noise
-    if req.noise_sigma > 0:
-        noise = np.random.normal(0, req.noise_sigma, X_s.shape).astype(np.float32)
-        X_s_noisy = X_s + noise
-    else:
-        X_s_noisy = X_s
-        
-    X_input = torch.tensor(X_s_noisy.reshape(1, 24, -1), dtype=torch.float32)
-    X_clean = torch.tensor(X_s.reshape(1, 24, -1), dtype=torch.float32)
-    
-    if req.model_name in ['Hybrid Ensemble', 'Ensemble'] or isinstance(model, AirQualityEnsemble):
-        out_s, _ = model.predict(X_input, mode="stacking", device="cpu")
-        preds_scaled = np.array(out_s).reshape(-1, 1)
-        stressed_pred = float(preprocessor.inverse_transform_target(preds_scaled)[0, 0])
-        
-        out_c, _ = model.predict(X_clean, mode="stacking", device="cpu")
-        preds_c_scaled = np.array(out_c).reshape(-1, 1)
-        clean_pred = float(preprocessor.inverse_transform_target(preds_c_scaled)[0, 0])
-    else:
-        model.eval()
-        with torch.no_grad():
-            out = model(X_input)
-            if isinstance(out, tuple):
-                out = out[0]
-            preds_scaled = out.cpu().numpy().reshape(-1, 1)
-            stressed_pred = float(preprocessor.inverse_transform_target(preds_scaled)[0, 0])
-            
-            out_c = model(X_clean)
-            if isinstance(out_c, tuple):
-                out_c = out_c[0]
-            preds_c_scaled = out_c.cpu().numpy().reshape(-1, 1)
-            clean_pred = float(preprocessor.inverse_transform_target(preds_c_scaled)[0, 0])
-        
-    deviation = abs(stressed_pred - clean_pred)
-    robustness_score = max(0.0, 100.0 - (deviation / (clean_pred + 1e-5)) * 100.0)
-    
-    return {
-        "model_name": req.model_name,
-        "clean_prediction_aqi": round(clean_pred, 2),
-        "stressed_prediction_aqi": round(stressed_pred, 2),
-        "absolute_deviation": round(deviation, 2),
-        "resilience_score_percent": round(robustness_score, 1),
-        "status": "Resilient" if deviation < 12.0 else "Degraded"
-    }
+@app.get("/api/dataset")
+def get_dataset():
+    return read_json("dataset_summary.json")
 
-# Mount static web directory
-if os.path.exists("web"):
-    app.mount("/", StaticFiles(directory="web", html=True), name="web")
+
+@app.get("/api/network")
+def network(time: Optional[str] = None):
+    """Snapshot of all five stations at one replay hour, with ensemble forecasts."""
+    origin = parse_time(time)
+    data, engine = STATE["data"], STATE["engine"]
+    rows = np.array([data.row_of(s, origin) for s in C.STATION_IDS])
+    X, _ = engine.pipe.windows(data, rows)
+    P = engine.predict(X, ["ensemble"])["ensemble"]
+    lo, hi = engine.interval(P)
+    out = []
+    for i, st in enumerate(C.STATION_IDS):
+        fr = data.frames[st]
+        cur = fr.loc[origin]
+        last24 = fr.loc[origin - pd.Timedelta(hours=23): origin]
+        flags = {ch: int(cur[f"flag_{ch}"]) for ch in C.SENSOR_CHANNELS}
+        subs = {POLLUTANT_LABEL[p]: float(sub_index(p, [cur[p]])[0]) for p in C.POLLUTANTS}
+        ref = float(cur["aqi"])
+        out.append({
+            "id": st, "name": C.STATIONS[i]["name"], "role": C.STATIONS[i]["role"],
+            "x": C.STATIONS[i]["x"], "y": C.STATIONS[i]["y"],
+            "aqi_reference": ref, **cat_info(ref),
+            "aqi_sensor": float(cur["aqi_sensor"]), "dominant": cur["dominant_pollutant"],
+            "event": cur.get("event") if isinstance(cur.get("event"), str) else "",
+            "readings": {ch: (None if pd.isna(cur[f"raw_{ch}"]) else float(cur[f"raw_{ch}"])) for ch in C.SENSOR_CHANNELS},
+            "cleaned": {ch: float(cur[ch]) for ch in C.SENSOR_CHANNELS},
+            "flags": flags, "sub_indices": subs,
+            "data_quality_24h": float(100 - (last24[[f"flag_{c}" for c in C.SENSOR_CHANNELS]] != 0).values.mean() * 100),
+            "days_since_calibration": float(cur.get("days_since_calibration", np.nan)),
+            "trend_24h": fr.loc[origin - pd.Timedelta(hours=23): origin, "aqi"].tolist(),
+            "forecast": {f"h{h}": {"aqi": float(P[i, h - 1]), "lo": float(lo[i, h - 1]), "hi": float(hi[i, h - 1]),
+                                   **cat_info(float(P[i, h - 1]))} for h in (1, 6, 12, 24)},
+            "forecast_curve": P[i].tolist(),
+            "peak_24h": {"aqi": float(P[i].max()), "hours_ahead": int(P[i].argmax() + 1), **cat_info(float(P[i].max()))},
+        })
+    return clean({"time": str(origin), "stations": out})
+
+
+@app.get("/api/forecast")
+def forecast(station: str = "ACAD", time: Optional[str] = None, history_h: int = Query(72, ge=24, le=240)):
+    """Full multi-model 24 h forecast for one station and origin, with history and the actual outcome."""
+    station = check_station(station)
+    origin = parse_time(time)
+    data, engine = STATE["data"], STATE["engine"]
+    row = data.row_of(station, origin)
+    X, _ = engine.pipe.windows(data, np.array([row]))
+    P = engine.predict(X)
+    lo, hi = engine.interval(P["ensemble"])
+    att = engine.attention(X)[0]
+    fr = data.frames[station]
+    hist = fr.loc[origin - pd.Timedelta(hours=history_h - 1): origin]
+    fut_t = pd.date_range(origin + pd.Timedelta(hours=1), periods=engine.pipe.horizon, freq="h")
+    actual = fr["aqi"].reindex(fut_t).values
+    cur = fr.loc[origin]
+    pols = {p: float(cur[p]) for p in C.POLLUTANTS}
+    aqi_now, dom, cat, col, adv, subs = calculate_overall_aqi(pols)
+    per_model = {}
+    for k, v in P.items():
+        err = v[0] - actual
+        per_model[k] = {"forecast": v[0], "mae": float(np.nanmean(np.abs(err)))}
+    return clean({
+        "station": station, "station_name": next(s["name"] for s in C.STATIONS if s["id"] == station),
+        "origin": str(origin),
+        "history": {"time": [str(t) for t in hist.index], "aqi_reference": hist["aqi"].values,
+                    "aqi_sensor": hist["aqi_sensor"].values, "pm25_raw": hist["raw_pm25"].values,
+                    "pm25": hist["pm25"].values, "pm10": hist["pm10"].values, "humidity": hist["humidity"].values,
+                    "event": hist["event"].fillna("").values},
+        "future_time": [str(t) for t in fut_t], "actual": actual,
+        "future_event": fr["event"].reindex(fut_t).fillna("").values,
+        "models": per_model, "interval": {"lo": lo[0], "hi": hi[0], "alpha": engine.ensemble.alpha},
+        "attention": att, "lookback": engine.pipe.lookback,
+        "now": {"aqi_reference": float(cur["aqi"]), "aqi_sensor_cleaned": aqi_now, "dominant": dom,
+                "category": cat, "color": col, "advisory": adv, "sub_indices": subs, "readings": pols},
+        "summary": {"peak": float(P["ensemble"][0].max()), "peak_h": int(P["ensemble"][0].argmax() + 1),
+                    "mean": float(P["ensemble"][0].mean()), **cat_info(float(P["ensemble"][0].max()))},
+    })
+
+
+@app.get("/api/timeline")
+def timeline(station: str = "ACAD"):
+    station = check_station(station)
+    fr = STATE["data"].frames[station]
+    yr = fr.loc[f"{C.TEST_YEAR}-01-01": f"{C.TEST_YEAR}-12-31"]
+    daily = yr["aqi"].resample("D").agg(["mean", "max"])
+    ev = yr["event"].fillna("").resample("D").agg(lambda s: next((e for e in s if e), ""))
+    return clean({"station": station, "dates": [d.strftime("%Y-%m-%d") for d in daily.index],
+                  "mean": daily["mean"].values, "max": daily["max"].values, "event": ev.values})
+
+
+# --------------------------------------------------------------------------- #
+# Interactive experiments
+# --------------------------------------------------------------------------- #
+class StressRequest(BaseModel):
+    station: str = "ACAD"
+    time: Optional[str] = None
+    noise_pct: float = Field(0, ge=0, le=100)
+    missing_pct: float = Field(0, ge=0, le=95)
+    spike_pct: float = Field(0, ge=0, le=50)
+    outage_h: int = Field(0, ge=0, le=48)
+    drift_pct: float = Field(0, ge=-50, le=100)
+    impute_method: str = "decay_clim"
+    use_qc: bool = True
+    seed: int = 1
+
+
+@app.post("/api/stress")
+def stress(req: StressRequest):
+    """Corrupts the raw sensor stream feeding one forecast and compares clean vs stressed output."""
+    station = check_station(req.station)
+    if req.impute_method not in ("decay_clim", "ffill", "linear", "mean"):
+        raise HTTPException(400, "impute_method must be decay_clim | ffill | linear | mean")
+    origin = parse_time(req.time)
+    raw = window_slice(station, origin)
+    rng = np.random.default_rng(req.seed)
+    bad = raw.copy()
+    hist = bad["timestamp"] <= origin
+    n = len(bad)
+    if req.drift_pct:
+        for ch in ("pm25", "pm10"):
+            bad.loc[hist, ch] *= 1 + req.drift_pct / 100
+    if req.noise_pct:
+        lv = req.noise_pct / 100
+        for ch in C.POLLUTANTS + ["wind_speed"]:
+            bad.loc[hist, ch] = (bad.loc[hist, ch] * (1 + rng.normal(0, lv, hist.sum()))).clip(lower=0)
+        bad.loc[hist, "temperature"] += rng.normal(0, 5 * lv, hist.sum())
+        bad.loc[hist, "humidity"] = (bad.loc[hist, "humidity"] + rng.normal(0, 20 * lv, hist.sum())).clip(5, 100)
+    if req.spike_pct:
+        for ch in C.POLLUTANTS:
+            hit = hist & (rng.random(n) < req.spike_pct / 100) & bad[ch].notna()
+            bad.loc[hit, ch] = bad.loc[hit, ch] * rng.uniform(3, 8, hit.sum()) + rng.uniform(20, 80, hit.sum()) * (ch != "co")
+    if req.missing_pct:
+        drop = hist & (rng.random(n) < req.missing_pct / 100)
+        bad.loc[drop, C.SENSOR_CHANNELS] = np.nan
+    if req.outage_h:
+        cut = (bad["timestamp"] > origin - pd.Timedelta(hours=req.outage_h)) & hist
+        bad.loc[cut, C.SENSOR_CHANNELS] = np.nan
+
+    d0, r0, _, clean_p = forecast_from_raw(raw, origin, station, STRESS_MODELS)
+    d1, r1, _, bad_p = forecast_from_raw(bad, origin, station, STRESS_MODELS, req.impute_method, req.use_qc)
+    fr0, fr1 = d0.frames[station], d1.frames[station]
+    win = slice(origin - pd.Timedelta(hours=47), origin)
+    fut_t = pd.date_range(origin + pd.Timedelta(hours=1), periods=STATE["engine"].pipe.horizon, freq="h")
+    actual = STATE["data"].frames[station]["aqi"].reindex(fut_t).values
+    lo, hi = STATE["engine"].interval(np.array([bad_p["ensemble"]]))
+    result = {}
+    for k in STRESS_MODELS:
+        dev = np.abs(bad_p[k] - clean_p[k])
+        result[k] = {"name": C.MODEL_DISPLAY[k], "clean": clean_p[k], "stressed": bad_p[k],
+                     "mean_shift": float(dev.mean()), "mae_clean": float(np.nanmean(np.abs(clean_p[k] - actual))),
+                     "mae_stressed": float(np.nanmean(np.abs(bad_p[k] - actual)))}
+    flags = fr1.loc[win, [f"flag_{c}" for c in C.SENSOR_CHANNELS]].values
+    return clean({
+        "station": station, "origin": str(origin), "future_time": [str(t) for t in fut_t], "actual": actual,
+        "models": result, "stressed_interval": {"lo": lo[0], "hi": hi[0]},
+        "inputs": {"time": [str(t) for t in fr0.loc[win].index],
+                   "pm25_true_sensor": fr0.loc[win, "raw_pm25"].values,
+                   "pm25_corrupted": fr1.loc[win, "raw_pm25"].values,
+                   "pm25_after_pipeline": fr1.loc[win, "pm25"].values,
+                   "pm25_reference": fr0.loc[win, "ref_pm25"].values},
+        "pipeline_report": {"missing_pct": float((flags == 1).mean() * 100), "rejected_spike_pct": float((flags == 3).mean() * 100),
+                            "rejected_stuck_pct": float((flags == 4).mean() * 100),
+                            "rejected_range_pct": float((flags == 2).mean() * 100)},
+        "settings": req.model_dump(),
+    })
+
+
+class WhatIfRequest(BaseModel):
+    station: str = "ACAD"
+    time: Optional[str] = None
+    hours: int = Field(3, ge=1, le=24, description="apply the scenario to the last N hours")
+    pm25: Optional[float] = Field(None, ge=0, le=999)
+    pm10: Optional[float] = Field(None, ge=0, le=1500)
+    no2: Optional[float] = Field(None, ge=0, le=1000)
+    so2: Optional[float] = Field(None, ge=0, le=1500)
+    co: Optional[float] = Field(None, ge=0, le=50)
+    o3: Optional[float] = Field(None, ge=0, le=800)
+    temperature: Optional[float] = Field(None, ge=5, le=50)
+    humidity: Optional[float] = Field(None, ge=5, le=100)
+    wind_speed: Optional[float] = Field(None, ge=0, le=40)
+    rainfall: Optional[float] = Field(None, ge=0, le=150)
+
+
+@app.post("/api/whatif")
+def what_if(req: WhatIfRequest):
+    """Overrides the latest N hours of sensor readings with a user scenario and re-forecasts."""
+    station = check_station(req.station)
+    origin = parse_time(req.time)
+    raw = window_slice(station, origin)
+    mod = raw.copy()
+    recent = (mod["timestamp"] > origin - pd.Timedelta(hours=req.hours)) & (mod["timestamp"] <= origin)
+    changed = {}
+    for ch in C.SENSOR_CHANNELS:
+        v = getattr(req, ch)
+        if v is not None:
+            mod.loc[recent, ch] = v
+            changed[ch] = v
+    which = ["ensemble", "lstm", "bilstm_attn", "transformer", "lightgbm"]
+    _, _, _, base = forecast_from_raw(raw, origin, station, which)
+    d1, r1, X1, scen = forecast_from_raw(mod, origin, station, which)
+    lo, hi = STATE["engine"].interval(np.array([scen["ensemble"]]))
+    cur = d1.frames[station].loc[origin]
+    aqi_now, dom, cat, col, adv, subs = calculate_overall_aqi({p: float(cur[p]) for p in C.POLLUTANTS})
+    fut_t = pd.date_range(origin + pd.Timedelta(hours=1), periods=STATE["engine"].pipe.horizon, freq="h")
+    return clean({
+        "station": station, "origin": str(origin), "future_time": [str(t) for t in fut_t], "changed": changed,
+        "scenario_now": {"aqi": aqi_now, "dominant": dom, "category": cat, "color": col, "advisory": adv, "sub_indices": subs},
+        "baseline": base, "scenario": scen, "interval": {"lo": lo[0], "hi": hi[0]},
+        "attention": STATE["engine"].attention(X1)[0],
+    })
+
+
+class AQIRequest(BaseModel):
+    pm25: Optional[float] = None
+    pm10: Optional[float] = None
+    no2: Optional[float] = None
+    so2: Optional[float] = None
+    co: Optional[float] = None
+    o3: Optional[float] = None
+
+
+@app.post("/api/aqi")
+def aqi_calc(req: AQIRequest):
+    vals = {k: v for k, v in req.model_dump().items() if v is not None}
+    aqi, dom, cat, col, adv, subs = calculate_overall_aqi(vals)
+    return {"aqi": aqi, "dominant": dom, "category": cat, "color": col, "advisory": adv, "sub_indices": subs}
+
+
+# --------------------------------------------------------------------------- #
+# Static files
+# --------------------------------------------------------------------------- #
+C.FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/figures", StaticFiles(directory=str(C.FIGURES_DIR)), name="figures")
+
+
+@app.get("/", include_in_schema=False)
+def index():
+    return FileResponse(C.WEB_DIR / "index.html")
+
+
+app.mount("/", StaticFiles(directory=str(C.WEB_DIR), html=True), name="web")
+
+
+if __name__ == "__main__":
+    import uvicorn
+    port = int(os.environ.get("PORT", 8000))
+    print("=" * 64)
+    print(f" AeroSense DL dashboard  ->  http://localhost:{port}")
+    print(f" Interactive API docs    ->  http://localhost:{port}/docs")
+    print("=" * 64)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")

@@ -1,0 +1,310 @@
+{
+ "created": "2026-12-10T11:11:10",
+ "feature_names": [
+  "pm25",
+  "pm10",
+  "no2",
+  "so2",
+  "co",
+  "o3",
+  "temperature",
+  "humidity",
+  "wind_speed",
+  "rainfall_log",
+  "aqi_sensor",
+  "aqi_sensor_ma24",
+  "aqi_sensor_diff1",
+  "mask_pm25",
+  "mask_pm10",
+  "mask_no2",
+  "mask_so2",
+  "mask_co",
+  "mask_o3",
+  "mask_temperature",
+  "mask_humidity",
+  "mask_wind_speed",
+  "mask_rainfall",
+  "hour_sin",
+  "hour_cos",
+  "dow_sin",
+  "dow_cos",
+  "doy_sin",
+  "doy_cos",
+  "is_weekend",
+  "is_holiday",
+  "is_festival",
+  "holiday_next24",
+  "festival_next24",
+  "st_ACAD",
+  "st_GATE",
+  "st_HOSTEL",
+  "st_WORKSHOP",
+  "st_SPORTS"
+ ],
+ "lookback": 48,
+ "horizon": 24,
+ "dl": {
+  "lstm": {
+   "class": "AirQualityLSTM",
+   "config": {
+    "input_dim": 39,
+    "horizon": 24,
+    "hidden_dim": 96,
+    "num_layers": 2,
+    "dropout": 0.2
+   },
+   "file": "lstm.pt",
+   "augmented": true,
+   "excluded_months": []
+  },
+  "bilstm_attn": {
+   "class": "AirQualityBiLSTMAttention",
+   "config": {
+    "input_dim": 39,
+    "horizon": 24,
+    "hidden_dim": 64,
+    "num_layers": 2,
+    "dropout": 0.2
+   },
+   "file": "bilstm_attn.pt",
+   "augmented": true,
+   "excluded_months": []
+  },
+  "transformer": {
+   "class": "AirQualityTransformer",
+   "config": {
+    "input_dim": 39,
+    "horizon": 24,
+    "seq_len": 48,
+    "d_model": 64,
+    "nhead": 4,
+    "num_layers": 3,
+    "dim_feedforward": 128,
+    "dropout": 0.1
+   },
+   "file": "transformer.pt",
+   "augmented": true,
+   "excluded_months": []
+  },
+  "lstm_standard": {
+   "class": "AirQualityLSTM",
+   "config": {
+    "input_dim": 39,
+    "horizon": 24,
+    "hidden_dim": 96,
+    "num_layers": 2,
+    "dropout": 0.2
+   },
+   "file": "lstm_standard.pt",
+   "augmented": false,
+   "excluded_months": []
+  },
+  "lstm_no_winter": {
+   "class": "AirQualityLSTM",
+   "config": {
+    "input_dim": 39,
+    "horizon": 24,
+    "hidden_dim": 96,
+    "num_layers": 2,
+    "dropout": 0.2
+   },
+   "file": "lstm_no_winter.pt",
+   "augmented": true,
+   "excluded_months": [
+    12,
+    1,
+    2
+   ]
+  }
+ },
+ "persistence": [
+  0.5367128829244356,
+  24.688223970734214
+ ],
+ "seasonal_naive": [
+  0.5367128829244356,
+  24.688223970734214
+ ],
+ "ensemble": {
+  "members": [
+   "lstm",
+   "bilstm_attn",
+   "transformer",
+   "lightgbm"
+  ],
+  "alpha": 0.1,
+  "kappa": 30.0,
+  "weights": [
+   [
+    0.0,
+    0.14167,
+    0.24762,
+    0.61071
+   ],
+   [
+    0.0,
+    0.12509,
+    0.25231,
+    0.6226
+   ],
+   [
+    0.0,
+    0.16057,
+    0.27772,
+    0.56171
+   ],
+   [
+    0.0,
+    0.19326,
+    0.24408,
+    0.56266
+   ],
+   [
+    0.0,
+    0.22268,
+    0.24628,
+    0.53104
+   ],
+   [
+    0.0,
+    0.24728,
+    0.19804,
+    0.55468
+   ],
+   [
+    0.0,
+    0.22515,
+    0.27713,
+    0.49771
+   ],
+   [
+    0.0,
+    0.21444,
+    0.25067,
+    0.53489
+   ],
+   [
+    0.02213,
+    0.32853,
+    0.07509,
+    0.57425
+   ],
+   [
+    0.0,
+    0.2988,
+    0.11998,
+    0.58122
+   ],
+   [
+    0.00322,
+    0.28746,
+    0.08993,
+    0.61939
+   ],
+   [
+    0.0,
+    0.25335,
+    0.08548,
+    0.66117
+   ],
+   [
+    0.01596,
+    0.28382,
+    0.10589,
+    0.59433
+   ],
+   [
+    0.05742,
+    0.21595,
+    0.13786,
+    0.58878
+   ],
+   [
+    0.0,
+    0.27786,
+    0.11491,
+    0.60722
+   ],
+   [
+    0.0,
+    0.25907,
+    0.08959,
+    0.65135
+   ],
+   [
+    0.0,
+    0.19056,
+    0.12466,
+    0.68478
+   ],
+   [
+    0.0,
+    0.17832,
+    0.12336,
+    0.69832
+   ],
+   [
+    0.0,
+    0.21085,
+    0.10008,
+    0.68907
+   ],
+   [
+    0.0,
+    0.18429,
+    0.14613,
+    0.66958
+   ],
+   [
+    0.0,
+    0.21374,
+    0.12388,
+    0.66238
+   ],
+   [
+    0.0,
+    0.1963,
+    0.05439,
+    0.74931
+   ],
+   [
+    0.0,
+    0.21549,
+    0.13148,
+    0.65304
+   ],
+   [
+    0.0,
+    0.24955,
+    0.12073,
+    0.62972
+   ]
+  ],
+  "q": [
+   0.12054,
+   0.14112,
+   0.16108,
+   0.17696,
+   0.18907,
+   0.19494,
+   0.21386,
+   0.2184,
+   0.23185,
+   0.23296,
+   0.23948,
+   0.24454,
+   0.25367,
+   0.26081,
+   0.25534,
+   0.25552,
+   0.25892,
+   0.25845,
+   0.26135,
+   0.25869,
+   0.25768,
+   0.25434,
+   0.256,
+   0.26217
+  ]
+ }
+}

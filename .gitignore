@@ -327,3 +327,7 @@ poetry.toml
 pyrightconfig.json
 
 # End of https://www.toptal.com/developers/gitignore/api/flutter,django,python
+# --- AeroSense DL: large regenerable artefacts ---
+results/test_predictions.npz
+venv/
+.pytest_cache/

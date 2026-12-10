@@ -1,143 +1,132 @@
 """
-Air Quality Index (AQI) Calculation Module
-Implements standard Central Pollution Control Board (CPCB) and US EPA piecewise linear breakpoint algorithms
-for multi-pollutant environmental telemetry.
+CPCB National Air Quality Index (India) calculator.
+
+Sub-index for pollutant p with concentration C inside breakpoint segment
+[B_lo, B_hi] -> [I_lo, I_hi]:
+
+    I_p = (I_hi - I_lo) / (B_hi - B_lo) * (C - B_lo) + I_lo
+
+Overall AQI = max_p(I_p); the pollutant attaining the maximum is "dominant".
+
+Breakpoints are applied to hourly concentrations (hourly AQI). Segments are
+treated as contiguous (30 -> 30.1 gaps of the published table are closed) so
+every concentration maps to a valid index. Both scalar and fully vectorised
+(numpy) implementations are provided.
 """
 
-from typing import Dict, Any, Tuple, Optional
+from typing import Dict, Optional, Tuple
+
 import numpy as np
-import pandas as pd
 
-# CPCB Standard Breakpoints: (B_low, B_high, I_low, I_high)
-# Concentrations: PM2.5 (ug/m3), PM10 (ug/m3), NO2 (ug/m3), SO2 (ug/m3), CO (mg/m3), O3 (ug/m3)
-CPCB_BREAKPOINTS = {
-    'PM2.5': [
-        (0.0, 30.0, 0, 50),
-        (30.1, 60.0, 51, 100),
-        (60.1, 90.0, 101, 200),
-        (90.1, 120.0, 201, 300),
-        (120.1, 250.0, 301, 400),
-        (250.1, 500.0, 401, 500)
-    ],
-    'PM10': [
-        (0.0, 50.0, 0, 50),
-        (50.1, 100.0, 51, 100),
-        (100.1, 250.0, 101, 200),
-        (250.1, 350.0, 201, 300),
-        (350.1, 430.0, 301, 400),
-        (430.1, 600.0, 401, 500)
-    ],
-    'NO2': [
-        (0.0, 40.0, 0, 50),
-        (40.1, 80.0, 51, 100),
-        (80.1, 180.0, 101, 200),
-        (180.1, 280.0, 201, 300),
-        (280.1, 400.0, 301, 400),
-        (400.1, 600.0, 401, 500)
-    ],
-    'SO2': [
-        (0.0, 40.0, 0, 50),
-        (40.1, 80.0, 51, 100),
-        (80.1, 380.0, 101, 200),
-        (380.1, 800.0, 201, 300),
-        (800.1, 1600.0, 301, 400),
-        (1600.1, 2000.0, 401, 500)
-    ],
-    'CO': [  # in mg/m3
-        (0.0, 1.0, 0, 50),
-        (1.01, 2.0, 51, 100),
-        (2.01, 10.0, 101, 200),
-        (10.01, 17.0, 201, 300),
-        (17.01, 34.0, 301, 400),
-        (34.01, 50.0, 401, 500)
-    ],
-    'O3': [
-        (0.0, 50.0, 0, 50),
-        (50.1, 100.0, 51, 100),
-        (100.1, 168.0, 101, 200),
-        (168.1, 208.0, 201, 300),
-        (208.1, 748.0, 301, 400),
-        (748.1, 1000.0, 401, 500)
-    ]
+# Concentration breakpoints -> index breakpoints (0, 50, 100, 200, 300, 400, 500)
+# Units: µg/m³ for all pollutants except CO (mg/m³)
+_INDEX_BP = np.array([0, 50, 100, 200, 300, 400, 500], dtype=float)
+CPCB_BREAKPOINTS: Dict[str, np.ndarray] = {
+    "pm25": np.array([0, 30, 60, 90, 120, 250, 500], dtype=float),
+    "pm10": np.array([0, 50, 100, 250, 350, 430, 600], dtype=float),
+    "no2": np.array([0, 40, 80, 180, 280, 400, 600], dtype=float),
+    "so2": np.array([0, 40, 80, 380, 800, 1600, 2000], dtype=float),
+    "co": np.array([0, 1.0, 2.0, 10.0, 17.0, 34.0, 50.0], dtype=float),
+    "o3": np.array([0, 50, 100, 168, 208, 748, 1000], dtype=float),
 }
+POLLUTANT_ORDER = ["pm25", "pm10", "no2", "so2", "co", "o3"]
+POLLUTANT_LABEL = {"pm25": "PM2.5", "pm10": "PM10", "no2": "NO2", "so2": "SO2", "co": "CO", "o3": "O3"}
+_ALIASES = {"PM2.5": "pm25", "PM25": "pm25", "PM10": "pm10", "NO2": "no2",
+            "SO2": "so2", "CO": "co", "O3": "o3"}
 
+# (upper bound, name, colour, health advisory)  -- CPCB colour scheme
 AQI_CATEGORIES = [
-    (0.0, 50.0, "Good", "#00E400", "Minimal health impact. Air quality is considered satisfactory."),
-    (50.0, 100.0, "Satisfactory", "#FFFF00", "Minor breathing discomfort to sensitive people."),
-    (100.0, 200.0, "Moderate", "#FF7E00", "Breathing discomfort to people with lungs, asthma and heart diseases."),
-    (200.0, 300.0, "Poor", "#FF0000", "Breathing discomfort to most people on prolonged exposure."),
-    (300.0, 400.0, "Very Poor", "#8f3f97", "Respiratory illness on prolonged exposure. Significant effects on vulnerable groups."),
-    (400.0, 500.0, "Severe", "#7e0023", "Affects healthy people and seriously impacts those with existing diseases.")
+    (50, "Good", "#2E9E4F", "Minimal impact. Ideal for all outdoor activity."),
+    (100, "Satisfactory", "#8BC34A", "Minor breathing discomfort to sensitive people."),
+    (200, "Moderate", "#E6B800", "Breathing discomfort to people with lung disease, asthma or heart disease."),
+    (300, "Poor", "#F08C00", "Breathing discomfort to most people on prolonged exposure."),
+    (400, "Very Poor", "#E03131", "Respiratory illness on prolonged exposure. Limit outdoor activity."),
+    (np.inf, "Severe", "#7B1E3A", "Affects healthy people; serious impact on those with existing disease."),
 ]
+CATEGORY_NAMES = [c[1] for c in AQI_CATEGORIES]
+_CAT_EDGES = np.array([c[0] for c in AQI_CATEGORIES[:-1]], dtype=float)
 
 
-def calculate_sub_index(pollutant: str, concentration: float) -> Optional[float]:
+def _key(pollutant: str) -> Optional[str]:
+    if pollutant in CPCB_BREAKPOINTS:
+        return pollutant
+    return _ALIASES.get(pollutant, _ALIASES.get(pollutant.upper()))
+
+
+# --------------------------------------------------------------------------- #
+# Vectorised API
+# --------------------------------------------------------------------------- #
+def sub_index(pollutant: str, conc) -> np.ndarray:
+    """Vectorised CPCB sub-index. NaN / negative concentrations -> NaN."""
+    key = _key(pollutant)
+    if key is None:
+        raise KeyError(f"Unknown pollutant '{pollutant}'")
+    c = np.asarray(conc, dtype=float)
+    out = np.interp(c, CPCB_BREAKPOINTS[key], _INDEX_BP)  # saturates at 500 above the table
+    out = np.where(np.isnan(c) | (c < 0), np.nan, out)
+    return out
+
+
+def aqi_from_arrays(concs: Dict[str, np.ndarray]) -> Tuple[np.ndarray, np.ndarray]:
     """
-    Computes pollutant sub-index using linear interpolation formula:
-    I_p = ((I_high - I_low) / (B_high - B_low)) * (C_p - B_low) + I_low
+    Vectorised overall AQI.
+    concs: dict pollutant -> array (same length). Returns (aqi, dominant_index)
+    where dominant_index indexes POLLUTANT_ORDER (-1 if no valid pollutant).
     """
-    if concentration is None or np.isnan(concentration) or concentration < 0:
+    keys = [k for k in POLLUTANT_ORDER if k in concs]
+    subs = np.vstack([sub_index(k, concs[k]) for k in keys])  # (P, N)
+    all_nan = np.all(np.isnan(subs), axis=0)
+    filled = np.where(np.isnan(subs), -np.inf, subs)
+    aqi = np.max(filled, axis=0)
+    dom = np.argmax(filled, axis=0)
+    aqi = np.where(all_nan, np.nan, aqi)
+    dom_idx = np.array([POLLUTANT_ORDER.index(keys[d]) for d in dom])
+    dom_idx = np.where(all_nan, -1, dom_idx)
+    return aqi, dom_idx
+
+
+def category_index(aqi) -> np.ndarray:
+    """Maps AQI value(s) to an integer category 0 (Good) .. 5 (Severe)."""
+    a = np.asarray(aqi, dtype=float)
+    return np.searchsorted(_CAT_EDGES, a, side="left")
+
+
+def category_names(aqi) -> np.ndarray:
+    return np.array(CATEGORY_NAMES)[category_index(aqi)]
+
+
+# --------------------------------------------------------------------------- #
+# Scalar API (used by the web server and kept for backward compatibility)
+# --------------------------------------------------------------------------- #
+def calculate_sub_index(pollutant: str, concentration: Optional[float]) -> Optional[float]:
+    if concentration is None:
         return None
-    
-    pollutant_key = pollutant.upper().replace('_', '').replace('.', '')
-    # Normalize naming
-    name_map = {'PM25': 'PM2.5', 'PM10': 'PM10', 'NO2': 'NO2', 'SO2': 'SO2', 'CO': 'CO', 'O3': 'O3'}
-    pollutant_std = name_map.get(pollutant_key, pollutant)
-    
-    if pollutant_std not in CPCB_BREAKPOINTS:
-        return None
-    
-    breakpoints = CPCB_BREAKPOINTS[pollutant_std]
-    
-    for b_low, b_high, i_low, i_high in breakpoints:
-        if b_low <= concentration <= b_high:
-            sub_index = ((i_high - i_low) / (b_high - b_low)) * (concentration - b_low) + i_low
-            return round(float(sub_index), 2)
-            
-    # Cap if concentration exceeds highest breakpoint
-    max_b = breakpoints[-1]
-    if concentration > max_b[1]:
-        return float(max_b[3])
-        
-    return 0.0
-
-
-def calculate_overall_aqi(pollutants_dict: Dict[str, float]) -> Tuple[float, str, str, str, Dict[str, float]]:
-    """
-    Computes aggregate AQI as max(sub-indices), determines responsible dominant pollutant,
-    AQI category, color code, and health advisory.
-    """
-    sub_indices = {}
-    for pol, val in pollutants_dict.items():
-        si = calculate_sub_index(pol, val)
-        if si is not None:
-            sub_indices[pol] = si
-            
-    if not sub_indices:
-        return 0.0, "Unknown", "#888888", "Insufficient data", {}
-        
-    overall_aqi = max(sub_indices.values())
-    dominant_pollutant = max(sub_indices, key=sub_indices.get)
-    
-    category = "Severe"
-    color = "#7e0023"
-    advisory = "Severe pollution. Avoid all outdoor physical activity."
-    
-    for low, high, cat, col, adv in AQI_CATEGORIES:
-        if low <= overall_aqi <= high:
-            category = cat
-            color = col
-            advisory = adv
-            break
-            
-    return round(overall_aqi, 2), dominant_pollutant, category, color, advisory, sub_indices
+    v = float(sub_index(pollutant, [concentration])[0])
+    return None if np.isnan(v) else round(v, 2)
 
 
 def categorize_aqi_value(aqi: float) -> Tuple[str, str, str]:
-    """Helper to get category, color, and description from raw AQI score."""
-    for low, high, cat, col, adv in AQI_CATEGORIES:
-        if low <= aqi <= high:
-            return cat, col, adv
-    if aqi > 500:
-        return "Hazardous", "#4B0082", "Hazardous emergency conditions. Serious risk of adverse effects for entire population."
-    return "Good", "#00E400", "Air quality is satisfactory."
+    """Returns (category, colour, advisory) for one AQI value."""
+    _, name, colour, advice = AQI_CATEGORIES[int(category_index([aqi])[0])]
+    return name, colour, advice
+
+
+def calculate_overall_aqi(pollutants: Dict[str, float]):
+    """
+    Scalar convenience wrapper.
+    Returns (aqi, dominant_pollutant, category, colour, advisory, sub_indices).
+    """
+    subs = {}
+    for name, val in pollutants.items():
+        key = _key(name)
+        if key is None:
+            continue
+        si = calculate_sub_index(key, val)
+        if si is not None:
+            subs[POLLUTANT_LABEL[key]] = si
+    if not subs:
+        return 0.0, "Unknown", "#888888", "Insufficient data", {}
+    aqi = max(subs.values())
+    dominant = max(subs, key=subs.get)
+    cat, colour, advice = categorize_aqi_value(aqi)
+    return round(aqi, 2), dominant, cat, colour, advice, subs
